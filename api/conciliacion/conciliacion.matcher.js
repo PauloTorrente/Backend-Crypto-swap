@@ -30,10 +30,12 @@ const DEFAULTS = {
   p2pMaxHours: 3,
   lateHour: 20, // ordem a partir das 20 h: o Pix pode cair no extrato sem hora (FIDU/PICPAY) no dia seguinte
   prices: {}, // cotação de reserva por moeda, quando não houver ordem P2P no período
+  maxPriceGapDays: 7, // dia sem cotação usa a do dia mais próximo até essa distância
   manualPrices: {} // { BRL: { '2026-10-01': 5.22 } }: tabela cotacoes_manuais, só para dias sem cotação própria
 };
 
 const DAY_MS = 24 * 3600 * 1000;
+const ANONYMOUS = /^Pagador não identificado/i;
 const dayKey = d => d.toISOString().slice(0, 10);
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY_MS);
 const round2 = n => Math.round(n * 100) / 100;
@@ -255,7 +257,8 @@ function markExcluded(bank, p2p, linked, cfg) {
     if (link) t.excluded = `planilha:${link.aba}`;
     else if (/tarifa/i.test(t.type)) t.excluded = 'tarifa';
     else if (own.test(t.counterparty)) t.excluded = 'conta própria';
-    else if (!t.tokens.length || ignore.test(`${t.type} ${t.counterparty}`)) t.excluded = 'comércio/sem nome';
+    else if (/\bP2P\b/.test(t.type)) t.excluded = 'P2P (descrição)';
+    else if ((!t.tokens.length && !t.anonymous) || ignore.test(`${t.type} ${t.counterparty}`)) t.excluded = 'comércio/sem nome';
   }
 
   // Ordens que a planilha já ligou a algum lançamento não procuram outro
@@ -288,7 +291,7 @@ function markExcluded(bank, p2p, linked, cfg) {
 //   2. média do histórico no dia (lançamentos sem hora: FIDU/PICPAY)
 //   3. mediana das ordens P2P do dia
 //   4. cotação manual do dia (tabela cotacoes_manuais), no lugar de usar a de outro dia
-//   5. mediana das ordens P2P do dia mais próximo
+//   5. dia mais próximo com cotação (P2P ou histórico), até cfg.maxPriceGapDays
 //   6. cfg.prices
 // Devolve { price, source }.
 function buildPrices(p2p, history, cfg) {
@@ -332,10 +335,18 @@ function buildPrices(p2p, history, cfg) {
     if (days?.[day]) return { price: days[day], source: 'P2P do dia' };
     const manual = cfg.manualPrices[currency]?.[day];
     if (manual) return { price: manual, source: 'manual do dia' };
-    if (days) {
-      const nearest = Object.keys(days).sort((a, b) => Math.abs(dayDiff(a, day)) - Math.abs(dayDiff(b, day)))[0];
-      return { price: days[nearest], source: `P2P de ${nearest}` };
-    }
+    // Dia sem cotação própria (o histórico tem buracos quando o servidor ficou parado): usa o dia
+    // mais próximo — do P2P ou do histórico — até cfg.maxPriceGapDays de distância
+    const nearestOf = (byDay, label) => {
+      if (!byDay) return null;
+      const nearest = Object.keys(byDay).sort((a, b) => Math.abs(dayDiff(a, day)) - Math.abs(dayDiff(b, day)) || a.localeCompare(b))[0];
+      if (!nearest || Math.abs(dayDiff(nearest, day)) > cfg.maxPriceGapDays) return null;
+      return { price: byDay[nearest], source: `${label} de ${nearest}`, gapDays: Math.abs(dayDiff(nearest, day)) };
+    };
+    const a = nearestOf(days, 'P2P');
+    const b = nearestOf(historyDay[currency], 'histórico');
+    const near = [a, b].filter(Boolean).sort((x, y) => x.gapDays - y.gapDays)[0];
+    if (near) return { price: near.price, source: near.source };
     return cfg.prices[currency] ? { price: cfg.prices[currency], source: 'padrão' } : null;
   };
 }
@@ -345,7 +356,7 @@ function buildPrices(p2p, history, cfg) {
 function buildLegs(txs, cfg) {
   const clusters = new Map();
   for (const t of txs) {
-    const key = [t.sheet, dayKey(t.date), Math.sign(t.amount), [...t.tokens].sort().join(' ') || t.counterparty].join('|');
+    const key = t.anonymous ? t.id : [t.sheet, dayKey(t.date), Math.sign(t.amount), [...t.tokens].sort().join(' ') || t.counterparty].join('|');
     if (!clusters.has(key)) clusters.set(key, []);
     clusters.get(key).push(t);
   }
@@ -443,12 +454,21 @@ function scorePairs(legs, priceOf, idf, cfg) {
       const extraItems = inn.txs.length + out.txs.length - 2;
       // Pernas com hora (real ou estimada) perto uma da outra: até 6 h ainda ajuda
       const gapHours = inn.time && out.time ? Math.abs(out.time - inn.time) / 3600000 : null;
+      // Sem nome para confirmar (Pix anônimo da GOWD): só vale o horário — o pagamento sai depois
+      // que o Pix entra (até 30 min antes, pelo relógio dos bancos) e em até 6 h
+      const anonymous = inn.txs.some(t => t.anonymous) || out.txs.some(t => t.anonymous);
+      if (anonymous) {
+        const [first, second] = inn.txs.some(t => t.anonymous) ? [inn, out] : [out, inn];
+        if (!first.time || !second.time) continue;
+        const after = (second.time - first.time) / 3600000;
+        if (after < -0.5 || after > 6) continue;
+      }
       const closeness = gapHours === null ? 0 : Math.max(0, 1 - gapHours / 6);
       const score = marginFit + 2 * name + 0.5 * closeness - 0.25 * Math.abs(days) - 0.15 * extraItems;
 
       if (score < cfg.minScore) continue;
       const priceSource = [...new Set([quoteIn.source, quoteOut.source])].join(' / ');
-      candidates.push({ in: inn, out, margin, name, marginFit, days, gapHours, score, priceIn: pIn, priceOut: pOut, priceSource });
+      candidates.push({ in: inn, out, margin, name, marginFit, days, gapHours, anonymous, score, priceIn: pIn, priceOut: pOut, priceSource });
     }
   }
   return candidates.sort((a, b) => b.score - a.score);
@@ -458,6 +478,8 @@ function scorePairs(legs, priceOf, idf, cfg) {
 
 function confidence(c, rivals) {
   if (c.name >= 0.5) return 'alta';
+  // Pix anônimo: confiança só pelo horário colado e por não haver outro par disputando
+  if (c.anonymous) return c.gapHours !== null && c.gapHours <= 0.25 && rivals < 1 ? 'media' : 'baixa';
   // Nenhum outro par que use algum desses lançamentos chega perto
   const unique = rivals < 1;
   if (c.name >= 0.2 || (unique && c.marginFit >= 0.5)) return 'media';
@@ -499,6 +521,7 @@ function describe(c) {
   const reasons = [`margem ${(c.margin * 100).toFixed(2)}%`];
   if (c.name >= 0.5) reasons.push('mesmo nome nos dois extratos');
   else if (c.name > 0) reasons.push('sobrenome em comum');
+  if (c.anonymous) reasons.push('Pix sem nome do pagador (GOWD): casado por valor e horário');
   if (c.gapHours !== null && c.gapHours <= 2) reasons.push('horários próximos');
   if (c.days) reasons.push(`${Math.abs(c.days)} dia de diferença`);
   if (c.in.txs.length > 1 || c.out.txs.length > 1) reasons.push('soma de vários lançamentos');
@@ -525,7 +548,11 @@ function describe(c) {
 // bank / p2p: saída do parser. Devolve os câmbios sugeridos e o que sobrou para revisar.
 function reconcile({ bank, p2p, linked = new Map(), history = {} }, options = {}) {
   const cfg = { ...DEFAULTS, ...options, margin: { ...DEFAULTS.margin, ...options.margin } };
-  const txs = bank.map(t => ({ ...t, tokens: nameTokens(t.counterparty), excluded: null }));
+  // Pix sem nome do pagador (Payins da GOWD): casa só por valor e horário, nunca soma com outro
+  const txs = bank.map(t => {
+    const anonymous = ANONYMOUS.test(t.counterparty);
+    return { ...t, anonymous, tokens: anonymous ? [] : nameTokens(t.counterparty), excluded: null };
+  });
 
   // Ordens canceladas ficam só para a validação (não movem dinheiro nem dão cotação)
   const done = p2p.filter(o => (o.status || 'Completado') === 'Completado');

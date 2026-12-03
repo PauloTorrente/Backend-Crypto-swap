@@ -4,8 +4,10 @@
 //   - Histórico de cotações (.txt baixado em /historico) → preço do USDT a cada 30 s
 //   - Extrato da Fiducia (.xlsx "Movimientos") → FIDU; PicPay também em .xlsx
 //   - Histórico P2P da Bybit (.xls) → BYBIT; histórico C2C da Binance (.xlsx) → BNB
+//   - Exportações da GOWD (.xlsx Payins/Payouts) → GOWD (sem repetir o mesmo Id)
 //   - O próprio "Relatorio de lucro" (.xlsx), para as abas que não vieram cruas e para o que a
 //     planilha já liga
+const crypto = require('crypto');
 const JSZip = require('jszip');
 const ExcelJS = require('exceljs');
 const XLSX = require('xlsx');
@@ -295,6 +297,119 @@ async function readPicpayXlsx(buffer) {
   return { sheet: 'PICPAY', rows };
 }
 
+
+// ---------- GOWD (Payins / Payouts) ----------
+
+// Exportação da GOWD (.xlsx): aba "Resume" + aba "Payins" (Pix recebidos) ou "Payouts" (Pix
+// enviados, inclusive os do bot). Uma linha por Pix, com Id único — exportações de períodos
+// que se sobrepõem não duplicam nada. As horas já vêm em UTC−4 (confere com o E2E ID, que é UTC).
+const GOWD_SHEETS = { payins: 1, payouts: -1 };
+const GOWD_REQUIRED = ['Id', 'Status', 'Amount Value', 'Created At'];
+const gowdNum = v => (typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(/\s/g, '').replace(',', '.')));
+
+// Lido pelo SheetJS: o .xlsx da GOWD tem abas com nome de UUID que o exceljs não abre
+function gowdSheets(buffer) {
+  const wb = XLSX.read(buffer, { type: 'buffer', dense: true });
+  const found = [];
+  for (const name of wb.SheetNames) {
+    const sign = GOWD_SHEETS[name.trim().toLowerCase()];
+    if (!sign) continue;
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '' });
+    const header = {};
+    (rows[0] || []).forEach((t, col) => {
+      const title = String(t ?? '').trim();
+      if (title) header[title] = col;
+    });
+    if (GOWD_REQUIRED.every(c => header[c] !== undefined)) found.push({ rows, header, sign });
+  }
+  return found;
+}
+
+function isGowd(buffer) {
+  try {
+    return gowdSheets(buffer).length > 0;
+  } catch {
+    return false;
+  }
+}
+
+// "24/11/2026 16:24:18" → Date (hora local guardada como UTC, igual aos outros extratos)
+function gowdDate(v) {
+  if (v instanceof Date && !isNaN(v)) return v;
+  const m = String(v ?? '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+  return m ? new Date(Date.UTC(+m[3], m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0))) : null;
+}
+
+// → { sheet: 'GOWD', transfers: [{ id, kind, status, date, amount, fee, counterparty, ... }] }
+function readGowd(buffer) {
+  const transfers = [];
+  for (const { rows, header, sign } of gowdSheets(buffer)) {
+    const kind = sign > 0 ? 'payin' : 'payout';
+    for (const cells of rows.slice(1)) {
+      const get = name => (header[name] !== undefined ? cells[header[name]] : '');
+      const id = String(get('Id') ?? '').trim();
+      const value = gowdNum(get('Amount Value'));
+      if (!id || !Number.isFinite(value) || !value) continue;
+      const fee = ['Fee Add', 'Fee Fix', 'Fee Var'].reduce((s, k) => s + (gowdNum(get(k)) || 0), 0);
+      const counterparty = kind === 'payin' ? get('Customer Full Name') : get('Receiver Name');
+      transfers.push({
+        id,
+        kind,
+        status: String(get('Status') ?? '').trim().toUpperCase(),
+        date: gowdDate(get('Paid At')) || gowdDate(get('Created At')),
+        refundedAt: gowdDate(get('Refunded At')),
+        amount: sign * Math.abs(value),
+        fee: Math.round(fee * 100) / 100,
+        counterparty: String(counterparty ?? '').trim(),
+        bank: String(get('Bank Name') ?? '').trim(),
+        description: String(get('Description') ?? '').trim(),
+        e2e: String(get('End To End Id') ?? '').trim()
+      });
+    }
+  }
+  return { sheet: 'GOWD', transfers };
+}
+
+// Banco do pagador pelo ISPB que abre o End To End Id (E + 8 dígitos)
+const ISPB_BANKS = {
+  '00000000': 'Banco do Brasil', '00360305': 'Caixa', '60746948': 'Bradesco', '60701190': 'Itaú',
+  '90400888': 'Santander', '18236120': 'Nubank', '00416968': 'Inter', '22896431': 'PicPay',
+  '10573521': 'Mercado Pago', '31872495': 'C6 Bank', '16501555': 'Stone', '13140088': 'Cloudwalk/InfinitePay',
+  '08561701': 'PagBank', '20855875': 'Neon', '09554480': 'Efí', '01181521': 'Sicredi'
+};
+const payerBank = e2e => {
+  const ispb = String(e2e || '').match(/^E(\d{8})/)?.[1];
+  return ispb ? ISPB_BANKS[ispb] || `ISPB ${ispb}` : 'banco desconhecido';
+};
+
+// Transferências GOWD (já sem repetidas) → lançamentos de extrato: o Pix e, se houve, a tarifa
+// (linha própria "Tarifa Pix", que o matcher já separa). Só PAID move dinheiro; um Pix
+// devolvido (Refunded At) ganha o lançamento de volta.
+function gowdRows(transfers) {
+  const rows = [];
+  for (const t of transfers) {
+    if (t.status !== 'PAID' || !t.date) continue;
+    const what = t.kind === 'payin' ? 'Pix recebido' : 'Pix enviado';
+    let counterparty = t.counterparty;
+    let type = `${what} (GOWD)`;
+    if (t.kind === 'payin' && /binance|P2P|pagamento da ordem/i.test(t.description)) {
+      // Venda de USDT na Binance paga por Pix na GOWD: não é câmbio de cliente
+      type = 'Pix recebido P2P (GOWD)';
+      counterparty = `Binance P2P ${t.description.match(/\d{15,}/)?.[0] || ''}`.trim();
+    } else if (t.kind === 'payin' && (!counterparty || /JOAO SOLUCOES/i.test(counterparty))) {
+      // A GOWD preenche o "cliente" com a própria empresa: o pagador real não vem na exportação
+      counterparty = `Pagador não identificado (${payerBank(t.e2e)})`;
+    } else {
+      const extra = [t.bank, t.description && t.description !== 'PIX' ? t.description : ''].filter(Boolean).join(' · ');
+      if (extra) counterparty += ` (${extra})`;
+    }
+    rows.push({ date: t.date, hasTime: true, amount: t.amount, type, counterparty, ref: t.id });
+    if (t.fee) rows.push({ date: t.date, hasTime: true, amount: -t.fee, type: 'Tarifa Pix (GOWD)', counterparty: t.counterparty, ref: `${t.id}:fee` });
+    if (t.refundedAt) rows.push({ date: t.refundedAt, hasTime: true, amount: -t.amount, type: `${what} devolvido (GOWD)`, counterparty: t.counterparty, ref: `${t.id}:refund` });
+  }
+  return rows.sort((a, b) => a.date - b.date || String(a.ref).localeCompare(String(b.ref)));
+}
+
 // ---------- ordens P2P das exchanges ----------
 
 // Hora "AAAA-MM-DD HH:MM:SS" no fuso do arquivo → hora da Bolívia (UTC−4) guardada como UTC,
@@ -520,9 +635,17 @@ async function parseFiles(files, { desde, hasta } = {}) {
   const sources = [];
   const erros = []; // um arquivo com formato estranho nao pode derrubar os outros que estavam certos
   let relatorio = null;
+  const seen = new Map(); // conteúdo do arquivo → nome: o mesmo arquivo enviado 2× não duplica lançamentos
+  const gowd = new Map(); // Id da GOWD → transferência (Payins/Payouts de períodos sobrepostos)
 
   for (const { name, buffer } of files) {
     try {
+      const hash = crypto.createHash('sha1').update(buffer).digest('hex');
+      if (seen.has(hash)) {
+        sources.push(`${name}: ignorado (mesmo conteúdo de ${seen.get(hash)})`);
+        continue;
+      }
+      seen.set(hash, name);
       const kind = kindOf(buffer);
       if (kind === 'cotacoes') {
         snapshots.push(...readQuotesTxt(buffer.toString('utf8')));
@@ -540,6 +663,19 @@ async function parseFiles(files, { desde, hasta } = {}) {
         const { sheet, rows } = readPicpay(buffer.toString('utf8'));
         raw[sheet] = (raw[sheet] || []).concat(rows);
         sources.push(`${name}: ${sheet} (${rows.length} lançamentos)`);
+      } else if (isGowd(buffer)) {
+        const { transfers } = readGowd(buffer);
+        let novas = 0;
+        for (const t of transfers) if (!gowd.has(t.id)) { gowd.set(t.id, t); novas++; }
+        const tipos = [...new Set(transfers.map(t => (t.kind === 'payin' ? 'Payins' : 'Payouts')))].join(' + ');
+        const repetidas = transfers.length - novas;
+        const naoPagas = transfers.filter(t => t.status !== 'PAID').length;
+        sources.push(
+          `${name}: GOWD ${tipos} (${transfers.length} Pix` +
+            (repetidas ? `, ${repetidas} já vieram em outro arquivo` : '') +
+            (naoPagas ? `, ${naoPagas} não pagos ignorados` : '') +
+            ')'
+        );
       } else if (await isEconomico(buffer)) {
         const { sheet, holder, rows } = await readEconomico(buffer);
         raw[sheet] = (raw[sheet] || []).concat(rows);
@@ -561,6 +697,15 @@ async function parseFiles(files, { desde, hasta } = {}) {
     }
   }
   if (erros.length) sources.push(...erros.map(e => `⚠ ${e}`));
+  if (gowd.size) {
+    raw.GOWD = gowdRows([...gowd.values()]);
+    // A aba GOWD crua substitui a da planilha inteira: avisa se só veio um dos dois lados
+    const kinds = new Set([...gowd.values()].map(t => t.kind));
+    if (relatorio?.bank.some(t => t.sheet === 'GOWD') && kinds.size < 2) {
+      const falta = kinds.has('payin') ? 'Payouts' : 'Payins';
+      sources.push(`⚠ GOWD: veio só ${kinds.has('payin') ? 'Payins' : 'Payouts'}; as ${falta} da planilha não entram — envie também a exportação de ${falta}`);
+    }
+  }
 
   // O mesmo filtro nos extratos crus e nos da planilha mantém os dois na mesma ordem
   for (const sheet of Object.keys(raw)) raw[sheet] = raw[sheet].filter(r => inPeriod(r.date));
@@ -628,4 +773,4 @@ async function parseFiles(files, { desde, hasta } = {}) {
   return { bank, p2p, linked, history: historyFromSnapshots(snapshots), market: sideHistoryFromSnapshots(snapshots), sources, generated };
 }
 
-module.exports = { parseFiles, historyFromSnapshots, sideHistoryFromSnapshots, readQuotesTxt };
+module.exports = { parseFiles, readGowd, gowdRows, historyFromSnapshots, sideHistoryFromSnapshots, readQuotesTxt };

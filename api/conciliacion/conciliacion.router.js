@@ -33,7 +33,7 @@ function toTsv(cambios) {
 // POST /api/conciliacion?todos=1&formato=json|tsv|xlsx&desde=2026-10-01&hasta=2026-10-04
 //   (multipart, campo "arquivos", vários arquivos)
 // Arquivos aceitos, em qualquer combinação:
-//   - extratos crus: Banco Económico (.xlsx), PicPay (.csv/.xlsx), Fiducia (.xlsx)
+//   - extratos crus: Banco Económico (.xlsx), PicPay (.csv/.xlsx), Fiducia (.xlsx), GOWD Payins/Payouts (.xlsx)
 //   - ordens P2P: histórico da Bybit (.xls) e C2C da Binance (.xlsx) → aba "Validación P2P"
 //     (cada ordem contra o extrato e contra a cotação do mercado)
 //   - cotações (.txt de /historico); sem ele, usa o histórico gravado no banco
@@ -60,6 +60,20 @@ router.post('/', upload.any(), async (req, res) => {
     const parsed = await parseFiles(files, period);
     const { history, market, manualPrices } = await prices.loadDbPrices(parsed);
     Object.assign(parsed, { history, market });
+    // Sem nenhuma cotação para uma moeda, nenhum câmbio dela pode ser montado: avisa em vez de
+    // devolver tudo como pendente sem explicação
+    const semCotacao = ['BRL', 'BOB'].filter(
+      cur =>
+        parsed.bank.some(t => t.currency === cur) &&
+        !history[cur]?.length &&
+        !Object.keys(manualPrices[cur] || {}).length &&
+        !parsed.p2p.some(o => o.currency === cur && o.price)
+    );
+    if (semCotacao.length) {
+      parsed.sources.push(
+        `⚠ Sem cotação de ${semCotacao.join(' e ')} no período: os câmbios não podem ser montados. Envie o .txt de /historico, ordens P2P do mês ou cadastre a cotação manual dos dias.`
+      );
+    }
     const useLinked = req.query.todos !== '1';
     const result = reconcile(parsed, { useLinked, manualPrices });
     result.validacion = validate(parsed, result, { useLinked });

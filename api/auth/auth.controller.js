@@ -1,5 +1,5 @@
 const authService = require('./auth.service');
-const { notifyLogin } = require('../../services/telegram.service');
+const { notifyLogin } = require('../../services/telegram');
 
 // Handle user login and return JWT if credentials are valid
 const login = async (req, res) => {

@@ -5,7 +5,7 @@ const app = express();
 const db = require('./config/database'); // Certifique-se que isso exporta uma instância do Sequelize
 const router = require('./api/router');
 const exchangeService = require('./api/exchange/exchange.service');
-const telegram = require('./services/telegram.service'); // define a tabela telegram_subscribers antes do sync
+const telegram = require('./services/telegram'); // define a tabela telegram_subscribers antes do sync
 const PORT = process.env.PORT || 3000;
 
 // ✅ Libera requisições de qualquer origem (útil para desenvolvimento local)

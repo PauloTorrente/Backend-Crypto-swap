@@ -1,7 +1,7 @@
 const crypto = require('crypto');
 const express = require('express');
 const router = express.Router();
-const telegram = require('../../services/telegram.service');
+const telegram = require('../../services/telegram');
 
 const safeEqual = (a, b) => {
   const x = Buffer.from(String(a || ''));
@@ -14,12 +14,11 @@ router.post('/telegram/webhook', async (req, res) => {
   if (!safeEqual(req.get('X-Telegram-Bot-Api-Secret-Token'), telegram.WEBHOOK_SECRET)) {
     return res.sendStatus(401);
   }
-  try {
-    await telegram.handleUpdate(req.body);
-  } catch (err) {
+  // responde logo senao o telegram reenvia, a IA/kyc demoram
+  res.sendStatus(200);
+  telegram.handleUpdate(req.body).catch((err) => {
     console.error('⚠️ Telegram: erro ao tratar comando:', err.message);
-  }
-  res.sendStatus(200); // sempre 200, senão o Telegram reenvia
+  });
 });
 
 // Postbacks da GOWD (Pix recebido/enviado). Assinatura: X-Signature-SHA256 = sha256=<hmac hex do corpo>

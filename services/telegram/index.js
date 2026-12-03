@@ -1,0 +1,84 @@
+// bot do telegram: recebe as mensagens do webhook e manda pro lugar certo
+const bot = require('./bot');
+const pix = require('./pix');
+const flow = require('./flow');
+const commands = require('./commands');
+const { handleStart } = require('./access');
+const { setup } = require('./setup');
+const { notifyLogin, notifyGowdEvent } = require('./notify');
+
+const { Subscriber, api, sendTo, broadcast, downloadFile } = bot;
+const nameOf = (from = {}, fallback) => (from.username ? `@${from.username}` : from.first_name || fallback);
+
+// clique em botao: pix:... e do cartao de confirmar, f:... e das conversas
+async function handleCallback(cb) {
+  if (!cb.message) return;
+  const data = String(cb.data || '');
+  const chatId = String(cb.message.chat.id);
+  const isSubscriber = Boolean(await Subscriber.findByPk(chatId));
+  if (data.startsWith('pix:')) return pix.handlePixCallback({ cb, isSubscriber, api, broadcast });
+  if (!data.startsWith('f:')) return;
+  if (!isSubscriber) return api('answerCallbackQuery', { callback_query_id: cb.id, text: 'Sem permissão.' });
+  const ctx = { chatId, name: nameOf(cb.from, chatId), api, sendTo, download: downloadFile };
+  return flow.handleCallback(ctx, cb);
+}
+
+// se mandar comando no meio de uma conversa ou esperando codigo, cancela
+async function cancelRunning(chatId, text, reply) {
+  const hadFlow = flow.active(chatId);
+  flow.end(chatId);
+  const hadCode = await pix.cancelPendingCode(chatId, api);
+  if (text.startsWith('/cancelar')) {
+    await reply(hadCode ? '🚫 Pix cancelado.' : hadFlow ? '🚫 Cancelado.' : 'Nada para cancelar.');
+    return true;
+  }
+  if (hadCode) await reply('🚫 Pix que esperava o código foi cancelado.');
+  return false;
+}
+
+async function handleUpdate(update) {
+  if (update && update.callback_query) return handleCallback(update.callback_query);
+  const msg = update && update.message;
+  if (!msg || !msg.chat) return;
+  const text = String(msg.text || msg.caption || '').trim();
+  const hasFile = Boolean(msg.photo || msg.document);
+  if (!text && !hasFile) return;
+
+  const chatId = String(msg.chat.id);
+  const name = nameOf(msg.from, chatId);
+  const reply = (t) => sendTo(chatId, t);
+  const sub = await Subscriber.findByPk(chatId);
+  const ctx = { chatId, name, api, sendTo, download: downloadFile };
+
+  if (text.startsWith('/start')) return handleStart({ chatId, name, text, messageId: msg.message_id, sub, reply });
+  if (!sub) return reply('🔒 Bot privado. Para ter acesso: <code>/start SUA_SENHA</code>');
+
+  if (text.startsWith('/')) {
+    if (await cancelRunning(chatId, text, reply)) return;
+  } else if (pix.awaitingCode(chatId)) {
+    return pix.handleCode({ chatId, text, messageId: msg.message_id, api, broadcast });
+  } else if (await flow.handleMessage(ctx, msg, text)) {
+    return;
+  }
+
+  if (text.startsWith('/kyc')) return flow.startKyc(ctx);
+  if (hasFile) return reply('📎 Para cadastrar um documento, use /kyc.');
+  // /pix sozinho abre o passo a passo, com chave e valor vai direto
+  if (/^\/pix(@\S+)?$/.test(text)) return flow.startPix(ctx);
+  if (text.startsWith('/pix') || /^000201\S*.*6304[0-9A-Fa-f]{4}/s.test(text)) {
+    return pix.handlePixCommand({ chatId, name, text, api, sendTo });
+  }
+  const cmd = commands[text.split(/[\s@]/)[0].toLowerCase()];
+  if (cmd) return cmd({ chatId, text, sub, reply });
+  return reply('Comandos: /pix · /kyc · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
+}
+
+module.exports = {
+  Subscriber,
+  WEBHOOK_SECRET: bot.WEBHOOK_SECRET,
+  setup,
+  handleUpdate,
+  notifyLogin,
+  notifyGowdEvent,
+  broadcast,
+};

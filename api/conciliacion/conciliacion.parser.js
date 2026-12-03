@@ -9,7 +9,9 @@ const BANKS = {
   FIDU: { currency: 'BRL', date: 'Data', amount: 'Valor (R$)', type: 'Tipo', counterparty: 'Contraparte' },
   PICPAY: { currency: 'BRL', date: 'Data', amount: 'Valor (BRL)', type: 'Movimento', counterparty: 'Descrição' },
   // Stone (Joao Soluções, R$): tem data e hora de cada Pix
-  STONE: { currency: 'BRL', date: 'Data', amount: 'Valor (R$)', type: 'Tipo', counterparty: 'Contraparte' }
+  STONE: { currency: 'BRL', date: 'Data', amount: 'Valor (R$)', type: 'Tipo', counterparty: 'Contraparte' },
+  // GOWD (Joao Soluções, R$): exportações Payins/Payouts, com data e hora (UTC−4) de cada Pix
+  GOWD: { currency: 'BRL', date: 'Fecha y hora', amount: 'Valor (R$)', type: 'Tipo', counterparty: 'Contraparte' }
 };
 
 // Ordens P2P: dão a cotação do USDT do dia e explicam lançamentos que não são câmbio.

@@ -1,5 +1,5 @@
 // Roda a conciliação sem subir o servidor. Aceita vários arquivos de uma vez:
-// extratos crus (Banco Económico .xlsx, PicPay .csv, Fiducia .xlsx), ordens P2P (Bybit .xls, Binance .xlsx), cotações (.txt de /historico) e o "Relatorio de lucro".
+// extratos crus (Banco Económico .xlsx, PicPay .csv, Fiducia .xlsx, GOWD Payins/Payouts .xlsx), ordens P2P (Bybit .xls, Binance .xlsx), cotações (.txt de /historico) e o "Relatorio de lucro".
 //   node scripts/conciliar.js extrato1.xlsx picpay.csv cotacoes.txt "Relatorio.xlsx"  → resumo + tabela
 //   ... --xlsx saida.xlsx   grava a planilha preenchida (extratos + Cambios com fórmulas + P2P + Pendientes)
 //   ... --tsv               linhas para colar na aba Cambios

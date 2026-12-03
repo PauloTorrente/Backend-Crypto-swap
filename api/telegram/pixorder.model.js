@@ -14,6 +14,12 @@ module.exports = (sequelize, DataTypes) =>
       qrcode_data: { type: DataTypes.TEXT }, // Pix copia e cola (key_type = QRCODE)
       receiver_name: { type: DataTypes.STRING },
       receiver_city: { type: DataTypes.STRING },
+      client_kind: { type: DataTypes.STRING }, // KYC | P2P
+      client_code: { type: DataTypes.STRING }, // codigo do kyc
+      client_name: { type: DataTypes.STRING },
+      kyc_id: { type: DataTypes.INTEGER },
+      bob_amount: { type: DataTypes.DECIMAL(14, 2) }, // quanto de bob o cliente mandou
+      cambio_id: { type: DataTypes.INTEGER }, // id do cambio registrado
       status: { type: DataTypes.STRING, allowNull: false, defaultValue: 'AWAITING' },
       gowd_id: { type: DataTypes.STRING },
       gowd_status: { type: DataTypes.STRING },
