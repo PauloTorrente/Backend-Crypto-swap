@@ -175,6 +175,16 @@ function matchP2P(bank, p2p, cfg) {
     if (split) record(o, split, `suma de ${split.length} transferencias`);
   }
 
+  // e) pago na outra moeda: ordem anunciada em Bs paga por Pix em R$ (ou o contrário), pela mesma
+  //    pessoa (nome do banco parecido com o apelido), no mesmo dia, valor convertido dentro de 4%
+  if (cfg.priceOf) {
+    for (const o of p2p) {
+      if (usedOrders.has(o.id)) continue;
+      const txs = crossCurrencyPayment(o, bank, cfg);
+      if (txs) record(o, txs, txs.length > 1 ? `pagado en ${txs[0].currency} (suma de ${txs.length})` : `pagado en ${txs[0].currency}`);
+    }
+  }
+
   return matches;
 }
 
@@ -184,6 +194,40 @@ function nearOrder(t, o, cfg) {
   if (t.hasTime) return Math.abs(t.date - o.date) / 3600000 <= cfg.p2pMaxHours;
   const days = dayDiff(dayKey(o.date), dayKey(t.date));
   return days === 0 || (days === 1 && o.date.getUTCHours() >= cfg.lateHour);
+}
+
+function crossCurrencyPayment(o, bank, cfg) {
+  const sign = o.side === 'Compra' ? -1 : 1;
+  const orderTokens = nameTokens(o.counterparty.replace(/([a-z])([A-Z])/g, '$1 $2'));
+  const sameName = t => nicknameMatches(o.counterparty, t.tokens) || orderTokens.filter(x => t.tokens.includes(x)).length >= 2;
+  const day = dayKey(o.date);
+  const groups = new Map();
+  for (const t of bank) {
+    if (t.excluded || t.currency === o.currency || Math.sign(t.amount) !== sign || !t.tokens.length) continue;
+    if (!nearOrder(t, o, cfg) || !sameName(t)) continue;
+    // Só soma Pix da mesma pessoa
+    const key = `${t.sheet}|${t.currency}|${[...t.tokens].sort().join(' ')}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  let best = null;
+  for (const txs of groups.values()) {
+    const pOrder = cfg.priceOf(o.currency, day, o.date);
+    const pBank = cfg.priceOf(txs[0].currency, day, o.date);
+    if (!pOrder || !pBank) continue;
+    const expected = (o.amount / pOrder.price) * pBank.price;
+    txs.sort((a, b) => a.date - b.date || a.row - b.row);
+    for (let i = 0; i < txs.length; i++) {
+      let sum = 0;
+      for (let j = i; j < Math.min(txs.length, i + 4); j++) {
+        sum += Math.abs(txs[j].amount);
+        const off = Math.abs(sum - expected) / expected;
+        if (off <= 0.04 && (!best || off < best.off)) best = { part: txs.slice(i, j + 1), off };
+        if (sum > expected * 1.04) break;
+      }
+    }
+  }
+  return best?.part || null;
 }
 
 function splitPayment(o, bank, cfg) {
@@ -257,13 +301,16 @@ function markExcluded(bank, p2p, linked, cfg) {
     if (link) t.excluded = `planilha:${link.aba}`;
     else if (/tarifa/i.test(t.type)) t.excluded = 'tarifa';
     else if (own.test(t.counterparty)) t.excluded = 'conta própria';
-    else if (/\bP2P\b/.test(t.type)) t.excluded = 'P2P (descrição)';
     else if ((!t.tokens.length && !t.anonymous) || ignore.test(`${t.type} ${t.counterparty}`)) t.excluded = 'comércio/sem nome';
   }
 
   // Ordens que a planilha já ligou a algum lançamento não procuram outro
   const openOrders = cfg.useLinked ? p2p.filter(o => !linked.has(`${o.sheet}:${o.row}`)) : p2p;
+  // Pix que diz na descrição que é de ordem P2P (GOWD) não tem nome: liga à ordem pelo valor, e o
+  // que sobrar fica separado como P2P
+  for (const t of bank) if (!t.excluded && /\bP2P\b/.test(t.type)) t.tokens = nameTokens(t.counterparty);
   const p2pMatches = matchP2P(bank, openOrders, cfg);
+  for (const t of bank) if (!t.excluded && /\bP2P\b/.test(t.type)) t.excluded = 'P2P (descrição)';
 
   // Transferência entre contas próprias: mesmo valor com sinal trocado, em outra conta, no mesmo
   // minuto. Só com hora: no FIDU/PICPAY um +200 e um −200 no mesmo dia são comuns e não são espelho.
@@ -556,8 +603,8 @@ function reconcile({ bank, p2p, linked = new Map(), history = {} }, options = {}
 
   // Ordens canceladas ficam só para a validação (não movem dinheiro nem dão cotação)
   const done = p2p.filter(o => (o.status || 'Completado') === 'Completado');
-  const p2pMatches = markExcluded(txs, done, linked, cfg);
   const priceOf = buildPrices(done, history, cfg);
+  const p2pMatches = markExcluded(txs, done, linked, { ...cfg, priceOf });
   const open = txs.filter(t => !t.excluded);
   const idf = buildIdf(open);
 

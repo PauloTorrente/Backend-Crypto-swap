@@ -70,7 +70,7 @@ async function handleUpdate(update) {
   }
   const cmd = commands[text.split(/[\s@]/)[0].toLowerCase()];
   if (cmd) return cmd({ chatId, text, sub, reply });
-  return reply('Comandos: /pix · /kyc · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
+  return reply('Comandos: /pix · /kyc · /hoje · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
 }
 
 module.exports = {

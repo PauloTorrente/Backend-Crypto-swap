@@ -2,6 +2,7 @@
 const fmt = require('./format');
 const { WEBHOOK_SECRET, enabled, api, broadcast } = require('./bot');
 const { hasPassword } = require('./access');
+const { scheduleDaily } = require('./daily');
 
 const COMMANDS = [
   { command: 'start', description: 'Ativar notificações (com senha)' },
@@ -9,6 +10,7 @@ const COMMANDS = [
   { command: 'kyc', description: 'Cadastrar cliente pela foto do documento' },
   { command: 'cambio', description: 'Cotação BOB/BRL (ex: /cambio 0.025 1000)' },
   { command: 'lucro', description: 'Simular lucro: /lucro 1000 BOB 470' },
+  { command: 'hoje', description: 'Lucro dos câmbios de hoje' },
   { command: 'saldo', description: 'Saldo da conta GOWD' },
   { command: 'cancelar', description: 'Cancelar o /pix ou /kyc em andamento' },
   { command: 'status', description: 'Ver se está cadastrado' },
@@ -20,6 +22,7 @@ async function setup() {
     console.warn('⚠️  TELEGRAM_BOT_TOKEN não definido: bot do Telegram desativado');
     return;
   }
+  scheduleDaily();
   if (!hasPassword()) console.error('🔴 BOT_ACCESS_PASSWORD vazio: ninguém consegue se cadastrar no bot!');
   const base = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
   if (!base) {

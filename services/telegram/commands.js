@@ -5,6 +5,7 @@ const gowd = require('../gowd.service');
 const exchange = require('../../api/exchange/exchange.service');
 const cambios = require('../../api/cambios/cambios.service');
 const { Subscriber } = require('./bot');
+const daily = require('./daily');
 
 const SEM_COTACAO = '❌ Não consegui buscar as cotações agora. Tente de novo em instantes.';
 
@@ -81,4 +82,14 @@ async function stop({ sub, reply }) {
   return reply('🔕 Você não vai mais receber notificações. /start SENHA para voltar.');
 }
 
-module.exports = { '/saldo': saldo, '/lucro': lucro, '/cambio': cambio, '/status': status, '/stop': stop };
+// /hoje mostra o lucro do dia ate agora
+async function hoje({ reply }) {
+  try {
+    return reply(fmt.dailyReport(await daily.dayTotals()));
+  } catch (err) {
+    console.error('/hoje:', err.message);
+    return reply('❌ Não consegui somar os câmbios de hoje.');
+  }
+}
+
+module.exports = { '/hoje': hoje, '/saldo': saldo, '/lucro': lucro, '/cambio': cambio, '/status': status, '/stop': stop };
