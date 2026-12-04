@@ -4,6 +4,7 @@ const kyc = require('../kyc.client');
 const { begin, btn, cancelRow, ask, esc } = require('./session');
 const { DOC_TYPES, kycReview } = require('./kyc.review');
 const { kycSave } = require('./kyc.save');
+const { readFreeText, merge } = require('./kyc.text');
 
 // ---- /kyc
 async function startKyc(ctx) {
@@ -11,7 +12,8 @@ async function startKyc(ctx) {
     return ctx.sendTo(ctx.chatId, '⚠️ KYC não configurado no servidor (KYC_API_URL / KYC_API_USER / KYC_API_PASSWORD).');
   }
   const s = begin(ctx.chatId, 'kyc', 'front');
-  return ask(ctx, '🪪 <b>Cadastro KYC</b>\n\nManda a foto da <b>frente</b> do documento (CPF, CI ou NIE).', [cancelRow(s)]);
+  return ask(ctx, '🪪 <b>Cadastro KYC</b>\n\nManda a foto da <b>frente</b> do documento (CPF, CI ou NIE).\n' +
+    '<i>Sem foto? Pode digitar tudo de uma vez (nome, documento, nascimento...) que a IA organiza.</i>', [cancelRow(s)]);
 }
 
 function guessType(ex) {
@@ -47,26 +49,43 @@ async function kycPhoto(ctx, s, msg) {
   return ask(ctx, 'Já tenho as fotos. Use os botões acima, ou /cancelar.');
 }
 
+// texto digitado no lugar da foto: na frente vai direto, no verso junta com a foto
+async function kycTyped(ctx, s, text) {
+  s.data.typed = [s.data.typed, text].filter(Boolean).join('\n');
+  return kycRead(ctx, s);
+}
+
 async function kycRead(ctx, s) {
   s.step = 'reading';
-  await ctx.sendTo(ctx.chatId, '🤖 Lendo o documento...');
-  const ex = (await s.data.reading) || {};
-  s.data.ia = ex.error ? { error: ex.error } : { corrections: ex.correcoes_ia || [] };
-  const guess = ex.error ? null : guessType(ex);
-  s.data.f = {
-    nome: ex.nome || '',
-    tipo: guess,
-    numero: ex.documento || '',
-    nascimento: ex.data_nascimento || '',
-    endereco: ex.endereco || '',
-    telefone: '',
-    plataforma: 'WHATSAPP',
-  };
+  await ctx.sendTo(ctx.chatId, '🤖 Lendo os dados...');
+  const ex = s.data.reading ? (await s.data.reading) || {} : { error: 'sem foto' };
+  const files = [s.data.front, s.data.back].filter(Boolean);
+  s.data.f = { nome: '', tipo: null, numero: '', nascimento: '', endereco: '', telefone: '', plataforma: 'WHATSAPP', obs: '' };
+  let guess = null;
+  let by = null;
+  if (!ex.error) {
+    guess = guessType(ex);
+    merge(s.data.f, { nome: ex.nome, tipo: guess, numero: ex.documento, nascimento: ex.data_nascimento, endereco: ex.endereco });
+    s.data.ia = { corrections: ex.correcoes_ia || [] };
+    by = 'kyc';
+  } else {
+    s.data.ia = { error: ex.error };
+  }
+  // o kyc nao leu (ou a pessoa digitou): a ia daqui le a foto e o texto
+  if (s.data.typed || (ex.error && files.length)) {
+    const r = await readFreeText(s.data.typed || '', by ? [] : files);
+    if (Object.keys(r.fields).length) {
+      merge(s.data.f, r.fields);
+      guess = s.data.f.tipo || guess;
+      by = by ? `${by} + ${r.by}` : r.by;
+      s.data.ia = { corrections: s.data.ia.corrections || [] };
+    }
+  }
   s.step = 'type';
-  const head = ex.error
-    ? `⚠️ A IA não conseguiu ler: ${esc(ex.error)}\nVocê vai poder digitar os dados.\n\n`
-    : `✅ Lido${s.data.f.nome ? `: <b>${esc(s.data.f.nome)}</b>` : ''}.\n\n`;
-  return ask(ctx, `${head}Que documento é?` + (guess ? ` <i>(a IA acha que é ${guess})</i>` : ''), [
+  const head = by
+    ? `✅ Lido${s.data.f.nome ? `: <b>${esc(s.data.f.nome)}</b>` : ''} <i>(${by})</i>.\n\n`
+    : `⚠️ Não consegui ler: ${esc(ex.error)}\nVocê vai poder digitar os dados.\n\n`;
+  return ask(ctx, `${head}Que documento é?` + (guess ? ` <i>(parece ${guess})</i>` : ''), [
     DOC_TYPES.map((t) => btn(s, t === guess ? `🤖 ${t}` : t, 'doc', t)),
     cancelRow(s),
   ]);
@@ -81,4 +100,4 @@ async function kycButton(ctx, s, action, arg) {
   if (action === 'save' && s.step === 'review') return kycSave(ctx, s);
 }
 
-module.exports = { startKyc, guessType, kycPhoto, kycButton };
+module.exports = { startKyc, guessType, kycPhoto, kycButton, kycTyped };

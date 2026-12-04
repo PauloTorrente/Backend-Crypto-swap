@@ -27,7 +27,8 @@ async function kycSave(ctx, s) {
       endereco_completo: f.endereco || null,
       data_nascimento: nasc,
       data_cadastro: new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10),
-      extra: `Cadastro pelo bot do Telegram (${ctx.name})` + (f.nascimento && !nasc ? ` · nasc. ${f.nascimento}` : ''),
+      extra: `Cadastro pelo bot do Telegram (${ctx.name})` + (f.nascimento && !nasc ? ` · nasc. ${f.nascimento}` : '') +
+        (f.obs ? ` · ${f.obs}` : ''),
     });
     end(ctx.chatId);
 

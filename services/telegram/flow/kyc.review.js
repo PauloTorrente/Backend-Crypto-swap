@@ -2,6 +2,7 @@
 const fmt = require('../format');
 const kyc = require('../kyc.client');
 const { btn, cancelRow, ask, esc } = require('./session');
+const { readFreeText, merge } = require('./kyc.text');
 
 const DOC_TYPES = ['CPF', 'CI', 'NIE'];
 
@@ -39,6 +40,7 @@ async function kycReview(ctx, s) {
       ['Endereco', f.endereco],
       ['Telefone', f.telefone],
       ['Origem', f.plataforma],
+      ...(f.obs ? [['Obs', f.obs]] : []),
       ['Fotos', s.data.back ? 'frente + verso' : 'so frente'],
     ],
     ['confira antes de salvar']
@@ -55,7 +57,8 @@ async function kycReview(ctx, s) {
   }
   extra.push(
     '✏️ Para corrigir, manda uma linha por campo:\n<code>nome: João Silva</code>\n<code>telefone: +591 70000000</code>\n' +
-      '<i>Campos: nome, tipo, numero, nascimento, endereco, telefone, origem (WHATSAPP, BYBIT, BINANCE, SITE)</i>'
+      '<i>Campos: nome, tipo, numero, nascimento, endereco, telefone, origem (WHATSAPP, BYBIT, BINANCE, SITE), obs</i>\n' +
+      'Ou escreve tudo do seu jeito que a IA organiza.'
   );
   return ask(ctx, fmt.wrapPre('🪪 <b>Confere?</b>', art, extra.join('\n\n')), [
     [btn(s, '✅ Salvar no KYC', 'save')],
@@ -71,13 +74,32 @@ const FIELD_ALIASES = {
   endereco: 'endereco', endereço: 'endereco',
   telefone: 'telefone', tel: 'telefone', fone: 'telefone', celular: 'telefone',
   origem: 'plataforma', plataforma: 'plataforma',
+  obs: 'obs', sexo: 'obs',
 };
+const LINE = /^\s*([a-zà-ú.]+)\s*[:=]\s*(.*)$/i;
+
+// nenhuma linha no formato campo: valor = texto livre, manda pra ia
+async function kycFreeEdit(ctx, s, text) {
+  await ctx.sendTo(ctx.chatId, '🤖 Organizando o que você escreveu...');
+  const { fields, by } = await readFreeText(text);
+  if (!Object.keys(fields).length) {
+    return ctx.sendTo(ctx.chatId, '❌ Não entendi. Manda <code>nome: João Silva</code>, uma linha por campo.');
+  }
+  if (fields.tipo && !DOC_TYPES.includes(fields.tipo)) delete fields.tipo;
+  if (fields.plataforma && !PLATAFORMAS.includes(fields.plataforma)) delete fields.plataforma;
+  merge(s.data.f, fields);
+  if (by === 'chute') await ctx.sendTo(ctx.chatId, '<i>Sem IA no servidor, preenchi no chute. Confere bem.</i>');
+  return kycReview(ctx, s);
+}
 
 async function kycEdit(ctx, s, text) {
+  if (!text.split('\n').some((l) => LINE.test(l) && FIELD_ALIASES[l.match(LINE)[1].toLowerCase().replace('.', '')])) {
+    return kycFreeEdit(ctx, s, text);
+  }
   const errors = [];
   let changed = 0;
   for (const raw of text.split('\n')) {
-    const m = raw.match(/^\s*([a-zà-ú.]+)\s*[:=]\s*(.*)$/i);
+    const m = raw.match(LINE);
     if (!m) { if (raw.trim()) errors.push(`“${raw.trim()}”: use campo: valor`); continue; }
     const field = FIELD_ALIASES[m[1].toLowerCase().replace('.', '')];
     let value = m[2].trim().slice(0, 255);

@@ -2,7 +2,7 @@
 const kyc = require('../kyc.client');
 const { current, end, active, cancelRow, ask, esc } = require('./session');
 const { startPix, pixText, pixButton } = require('./pix');
-const { startKyc, guessType, kycPhoto, kycButton } = require('./kyc');
+const { startKyc, guessType, kycPhoto, kycButton, kycTyped } = require('./kyc');
 const { kycEdit, isoDate } = require('./kyc.review');
 const { maskedCpfMatches } = require('./pix.check');
 
@@ -18,6 +18,7 @@ async function handleMessage(ctx, msg, text) {
     if (s.kind === 'kyc') {
       if (hasFile) await kycPhoto(ctx, s, msg);
       else if (s.step === 'review') await kycEdit(ctx, s, text);
+      else if (['front', 'back'].includes(s.step) && text) await kycTyped(ctx, s, text);
       else if (['front', 'back'].includes(s.step)) await ask(ctx, 'Manda a <b>foto</b> do documento.', [cancelRow(s)]);
       else await ask(ctx, 'Use os botões acima, ou /cancelar.');
     } else if (text) {
