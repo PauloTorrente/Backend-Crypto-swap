@@ -16,7 +16,7 @@ async function handleMessage(ctx, msg, text) {
   try {
     const hasFile = Boolean(msg.photo || msg.document);
     if (s.kind === 'kyc') {
-      if (hasFile) await kycPhoto(ctx, s, msg);
+      if (hasFile) await kycPhoto(ctx, s, msg, text);
       else if (s.step === 'review') await kycEdit(ctx, s, text);
       else if (['front', 'back'].includes(s.step) && text) await kycTyped(ctx, s, text);
       else if (['front', 'back'].includes(s.step)) await ask(ctx, 'Manda a <b>foto</b> do documento.', [cancelRow(s)]);

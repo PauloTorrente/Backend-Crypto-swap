@@ -13,7 +13,7 @@ async function startKyc(ctx) {
   }
   const s = begin(ctx.chatId, 'kyc', 'front');
   return ask(ctx, '🪪 <b>Cadastro KYC</b>\n\nManda a foto da <b>frente</b> do documento (CPF, CI ou NIE).\n' +
-    '<i>Sem foto? Pode digitar tudo de uma vez (nome, documento, nascimento...) que a IA organiza.</i>', [cancelRow(s)]);
+    '<i>Se quiser, escreve na legenda (ou depois) os dados que souber, a IA usa pra completar.</i>', [cancelRow(s)]);
 }
 
 function guessType(ex) {
@@ -27,7 +27,8 @@ function guessType(ex) {
   return null;
 }
 
-async function kycPhoto(ctx, s, msg) {
+async function kycPhoto(ctx, s, msg, caption = '') {
+  if (caption) s.data.typed = [s.data.typed, caption].filter(Boolean).join('\n'); // legenda da foto vale como texto
   const file = await ctx.download(msg);
   if (!file) return ask(ctx, 'Manda como <b>foto</b> (ou arquivo JPG, PNG ou PDF).', [cancelRow(s)]);
   if (s.step === 'front') {
@@ -50,9 +51,11 @@ async function kycPhoto(ctx, s, msg) {
 }
 
 // texto digitado no lugar da foto: na frente vai direto, no verso junta com a foto
+// texto antes da foto: guarda e continua pedindo a frente, que e obrigatoria
 async function kycTyped(ctx, s, text) {
   s.data.typed = [s.data.typed, text].filter(Boolean).join('\n');
-  return kycRead(ctx, s);
+  if (s.step === 'back') return kycRead(ctx, s);
+  return ask(ctx, '📝 Anotei. Agora manda a foto da <b>frente</b> do documento, ela é obrigatória.', [cancelRow(s)]);
 }
 
 async function kycRead(ctx, s) {

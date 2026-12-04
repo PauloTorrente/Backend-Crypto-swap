@@ -10,6 +10,7 @@ const NACIONALIDADE = { CPF: 'Brasileira', CI: 'Boliviana' };
 async function kycSave(ctx, s) {
   if (s.data.saving) return;
   const f = s.data.f;
+  if (!s.data.front) return ask(ctx, '❌ Falta a foto da frente do documento.', [cancelRow(s)]);
   if (!f.nome || f.nome.length < 3) return ask(ctx, '❌ Falta o nome. Manda <code>nome: Nome Completo</code>', [cancelRow(s)]);
   if (!f.tipo) return ask(ctx, '❌ Falta o tipo. Manda <code>tipo: CPF</code> (ou CI / NIE)', [cancelRow(s)]);
   s.data.saving = true;
