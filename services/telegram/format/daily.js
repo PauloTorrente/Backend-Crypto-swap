@@ -3,7 +3,8 @@ const { escapeHtml, card, wrapPre } = require('./base');
 
 const br = (v, d = 2) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const day = (d) => d.toLocaleDateString('pt-BR', { timeZone: 'America/Campo_Grande' });
-const who = (r) => (r.client.length > 12 ? r.client.slice(0, 12) : r.client);
+// valor primeiro e o nome cortado pra caber na linha do cartao
+const who = (r, v) => `${v} ${r.client.split(' · ').pop()}`.slice(0, 18).trim();
 
 function dailyReport(t, automatic = false) {
   if (!t.count && !t.pixCount) {
@@ -15,8 +16,9 @@ function dailyReport(t, automatic = false) {
     ['Recebeu', `Bs ${br(t.bob)}${t.brl ? ` + R$ ${br(t.brl)}` : ''}`],
   ];
   list.push(['Pix bot', `${t.pixCount} · R$ ${br(t.pixTotal)}`]);
-  if (t.best) list.push(['Melhor', `${who(t.best)} +R$ ${br(t.best.profit_brl)}`]);
-  if (t.worst && t.worst !== t.best) list.push(['Pior', `${who(t.worst)} R$ ${br(t.worst.profit_brl)}`]);
+  const val = (r) => `${r.profit_brl < 0 ? '-' : '+'}R$ ${br(Math.abs(r.profit_brl))}`;
+  if (t.best) list.push(['Melhor', who(t.best, val(t.best))]);
+  if (t.worst && t.worst !== t.best) list.push(['Pior', who(t.worst, val(t.worst))]);
   if (t.losses) list.push(['Prejuizo', `${t.losses} cambio(s)`]);
 
   const art = card(

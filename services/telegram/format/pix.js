@@ -4,8 +4,11 @@ const { STATUS_LABEL } = require('./gowd');
 
 const KEY_LABEL = { CPF: 'CPF', CNPJ: 'CNPJ', EMAIL: 'E-mail', PHONE: 'Celular', RANDOM: 'Aleatoria', QRCODE: 'Copia e cola' };
 
-const clientOf = (o) =>
-  o.client_name ? (o.client_kind === 'KYC' ? `${o.client_code} · ${o.client_name}` : `P2P · ${o.client_name}`) : null;
+const clientOf = (o) => {
+  if (o.client_kind === 'DIRETO') return 'Transf. direta';
+  if (!o.client_name) return null;
+  return o.client_kind === 'KYC' ? `${o.client_code} · ${o.client_name}` : `P2P · ${o.client_name}`;
+};
 
 const receiverRows = (o) => [
   ...(clientOf(o) ? [['Cliente', clientOf(o)]] : []),

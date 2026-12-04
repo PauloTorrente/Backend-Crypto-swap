@@ -6,6 +6,7 @@ const kyc = require('../kyc.client');
 const gowd = require('../../gowd.service');
 const { begin, end, btn, cancelRow, ask, esc } = require('./session');
 const { KEY_LABEL, clientLabel, keyCheck } = require('./pix.check');
+const { pixConfirm } = require('./pix.confirm');
 
 const MAX_RESULTS = 8;
 
@@ -14,9 +15,10 @@ async function startPix(ctx) {
   if (!pix.canSend(ctx.chatId)) return ctx.sendTo(ctx.chatId, '⛔ Você não tem permissão para enviar Pix pelo bot.');
   if (!gowd.configured()) return ctx.sendTo(ctx.chatId, '⚠️ Envio de Pix não configurado no servidor (credenciais GOWD).');
   const s = begin(ctx.chatId, 'pix', 'who');
-  return ask(ctx, '💸 <b>Novo Pix</b>\n\nO cliente é <b>recorrente</b> ou <b>novo</b>?', [
-    [btn(s, '🔁 Recorrente (KYC)', 'who', 'kyc')],
-    [btn(s, '🆕 Novo (P2P)', 'who', 'p2p')],
+  return ask(ctx, '💸 <b>Novo Pix</b>\n\nÉ pra quem?', [
+    [btn(s, '🔁 Cliente recorrente (KYC)', 'who', 'kyc')],
+    [btn(s, '🆕 Cliente novo (P2P)', 'who', 'p2p')],
+    [btn(s, '➡️ Transferência direta (sem câmbio)', 'who', 'direto')],
     cancelRow(s),
   ]);
 }
@@ -97,6 +99,11 @@ async function pixAskBob(ctx, s) {
     }
     s.step = 'amount';
     return;
+  }
+  // transferencia direta nao tem cambio, vai direto pro confirmar
+  if (s.data.client.kind === 'DIRETO') {
+    s.data.bob = null;
+    return pixConfirm(ctx, s);
   }
   s.step = 'bob';
   return ask(ctx, '💱 E quantos <b>BOB</b> o cliente vai mandar?', [

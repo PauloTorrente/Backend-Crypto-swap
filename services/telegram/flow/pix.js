@@ -59,6 +59,10 @@ async function pixButton(ctx, s, action, arg) {
     s.step = 'search';
     return ask(ctx, '🔎 Manda o <b>código</b> ou o <b>nome</b> do cliente:', [cancelRow(s)]);
   }
+  if (action === 'who' && arg === 'direto') {
+    s.data.client = { kind: 'DIRETO', nome: 'Transferência direta' };
+    return pixAskKey(ctx, s);
+  }
   if (action === 'who' && arg === 'p2p') {
     s.step = 'p2pname';
     return ask(ctx, '🆕 Nome do cliente (ex.: apelido na Binance):', [cancelRow(s)]);

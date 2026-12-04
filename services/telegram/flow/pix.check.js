@@ -3,7 +3,7 @@ const { esc } = require('./session');
 
 const KEY_LABEL = { CPF: 'CPF', CNPJ: 'CNPJ', EMAIL: 'E-mail', PHONE: 'Celular', RANDOM: 'Aleatória' };
 
-const clientLabel = (c) => (c.kind === 'KYC' ? `${c.codigo} · ${c.nome}` : `P2P · ${c.nome}`);
+const clientLabel = (c) => (c.kind === 'KYC' ? `${c.codigo} · ${c.nome}` : c.kind === 'DIRETO' ? c.nome : `P2P · ${c.nome}`);
 
 // compara o cpf mascarado do kyc com a chave (so os digitos que aparecem)
 function maskedCpfMatches(masked, digits) {
@@ -20,6 +20,11 @@ function keyCheck(s) {
     return f.receiver_name
       ? `✅ Copia e cola para <b>${esc(f.receiver_name)}</b>`
       : '⚠️ Copia e cola sem o nome do recebedor: confira com o cliente.';
+  }
+  if (c.kind === 'DIRETO') {
+    return s.data.keys.some((k) => k.key === f.pix_key)
+      ? '✅ Chave já usada antes em transferência direta.'
+      : '⚠️ <b>Chave nova</b>: confira o destino antes de enviar.';
   }
   if (s.data.keys.some((k) => k.key === f.pix_key)) return '✅ Chave já usada antes com esse cliente.';
   if (f.key_type === 'CPF' && c.numero) {
