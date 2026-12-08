@@ -6,9 +6,9 @@ const cambios = require('../../../api/cambios/cambios.service');
 
 const PixOrder = require('../../../api/telegram/pixorder.model')(sequelize, DataTypes);
 
-const MAX_VALUE = Number(process.env.PIX_MAX_VALUE || 5000);
+const MAX_VALUE = Number(process.env.PIX_MAX_VALUE || 15000);
 
-const DAILY_LIMIT = Number(process.env.PIX_DAILY_LIMIT || 20000);
+const DAILY_LIMIT = Number(process.env.PIX_DAILY_LIMIT || 50000);
 
 const CONFIRM_MS = Number(process.env.PIX_CONFIRM_MINUTES || 5) * 60000;
 

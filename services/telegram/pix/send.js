@@ -81,6 +81,10 @@ async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer =
     console.log(`💸 Pix bot: ${order.id} ${order.amount} -> ${order.pix_key} status=${r.status} por ${name}`);
     if (!failed && order.bob_amount) await registerCambio(order, edit, r);
     if (!failed) {
+      const nota = require('../nota'); // aqui dentro pra nao dar require circular
+      if (nota.configured()) {
+        await api('sendMessage', { chat_id: chatId, text: '🧾 Emitir nota fiscal deste Pix?', reply_markup: nota.offerButton(order.id) });
+      }
       await broadcast(
         `🔔 <b>Pix solicitado pelo bot</b> por ${fmt.escapeHtml(name)}: ` +
           `${fmt.escapeHtml(fmt.money(order.amount))} para <code>${fmt.escapeHtml(order.pix_key)}</code>`

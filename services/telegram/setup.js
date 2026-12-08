@@ -11,6 +11,8 @@ const COMMANDS = [
   { command: 'cambio', description: 'Cotação BOB/BRL (ex: /cambio 0.025 1000)' },
   { command: 'lucro', description: 'Simular lucro: /lucro 1000 BOB 470' },
   { command: 'hoje', description: 'Lucro dos câmbios de hoje' },
+  { command: 'nota', description: 'Emitir nota fiscal de um Pix' },
+  { command: 'notas', description: 'Últimas notas fiscais emitidas' },
   { command: 'saldo', description: 'Saldo da conta GOWD' },
   { command: 'cancelar', description: 'Cancelar o /pix ou /kyc em andamento' },
   { command: 'status', description: 'Ver se está cadastrado' },

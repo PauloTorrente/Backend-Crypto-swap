@@ -5,6 +5,7 @@ const { startPix, pixText, pixButton } = require('./pix');
 const { startKyc, guessType, kycPhoto, kycButton, kycTyped } = require('./kyc');
 const { kycEdit, isoDate } = require('./kyc.review');
 const { maskedCpfMatches } = require('./pix.check');
+const nota = () => require('../nota'); // tarde pra nao dar require circular
 
 const friendly = (err) =>
   err instanceof kyc.KycError ? err.message : 'Erro inesperado: ' + String(err.message || err).slice(0, 150);
@@ -21,6 +22,8 @@ async function handleMessage(ctx, msg, text) {
       else if (['front', 'back'].includes(s.step) && text) await kycTyped(ctx, s, text);
       else if (['front', 'back'].includes(s.step)) await ask(ctx, 'Manda a <b>foto</b> do documento.', [cancelRow(s)]);
       else await ask(ctx, 'Use os botões acima, ou /cancelar.');
+    } else if (s.kind === 'nota' && text) {
+      await nota().notaText(ctx, s, text);
     } else if (text) {
       await pixText(ctx, s, text);
     }
@@ -50,6 +53,7 @@ async function handleCallback(ctx, cb) {
       return ctx.sendTo(ctx.chatId, '🚫 Cancelado.');
     }
     if (s.kind === 'pix') return await pixButton(ctx, s, action, arg);
+    if (s.kind === 'nota') return await nota().notaButton(ctx, s, action, arg);
     return await kycButton(ctx, s, action, arg);
   } catch (err) {
     console.error(`⚠️ Conversa ${s.kind}/${s.step}:`, err.message);

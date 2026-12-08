@@ -3,6 +3,7 @@ const bot = require('./bot');
 const pix = require('./pix');
 const flow = require('./flow');
 const commands = require('./commands');
+const nota = require('./nota');
 const { handleStart } = require('./access');
 const { setup } = require('./setup');
 const { notifyLogin, notifyGowdEvent } = require('./notify');
@@ -17,9 +18,15 @@ async function handleCallback(cb) {
   const chatId = String(cb.message.chat.id);
   const isSubscriber = Boolean(await Subscriber.findByPk(chatId));
   if (data.startsWith('pix:')) return pix.handlePixCallback({ cb, isSubscriber, api, broadcast });
-  if (!data.startsWith('f:')) return;
+  if (!data.startsWith('f:') && !data.startsWith('nf')) return;
   if (!isSubscriber) return api('answerCallbackQuery', { callback_query_id: cb.id, text: 'Sem permissão.' });
   const ctx = { chatId, name: nameOf(cb.from, chatId), api, sendTo, download: downloadFile };
+  // nf:pedido = emitir nota do pix, nfx:nota = cancelar nota
+  if (data.startsWith('nf')) {
+    await api('answerCallbackQuery', { callback_query_id: cb.id });
+    const [kind, id] = data.split(':');
+    return kind === 'nfx' ? nota.startCancel(ctx, id) : nota.startNota(ctx, id);
+  }
   return flow.handleCallback(ctx, cb);
 }
 
@@ -62,6 +69,8 @@ async function handleUpdate(update) {
   }
 
   if (text.startsWith('/kyc')) return flow.startKyc(ctx);
+  if (/^\/notas\b/.test(text)) return nota.listNotas(ctx);
+  if (/^\/nota\b/.test(text)) return nota.pickPix(ctx);
   if (hasFile) return reply('📎 Para cadastrar um documento, use /kyc.');
   // /pix sozinho abre o passo a passo, com chave e valor vai direto
   if (/^\/pix(@\S+)?$/.test(text)) return flow.startPix(ctx);
@@ -70,7 +79,7 @@ async function handleUpdate(update) {
   }
   const cmd = commands[text.split(/[\s@]/)[0].toLowerCase()];
   if (cmd) return cmd({ chatId, text, sub, reply });
-  return reply('Comandos: /pix · /kyc · /hoje · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
+  return reply('Comandos: /pix · /kyc · /nota · /notas · /hoje · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
 }
 
 module.exports = {
