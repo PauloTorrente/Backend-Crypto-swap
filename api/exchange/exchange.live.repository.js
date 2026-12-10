@@ -5,16 +5,15 @@
 // sell_rate = quanto o cliente recebe ao vender 1 USDT (bid)
 // Cada taxa é a média entre as corretoras que responderem.
 //
-// BRL: livro spot USDT/BRL (Binance e Bybit)
-// BOB: não existe par spot, então usa anúncios P2P (Binance e Bybit), mediana dos primeiros anúncios
+// BRL: anúncios P2P que aceitam valor grande; se nenhuma corretora tiver, volta pro livro spot
+// BOB: não existe par spot, então usa anúncios P2P (Binance e Bybit) que aceitam valor grande
 
 const CACHE_MS = 30 * 1000;
-const P2P_ADS = 10; // quantos anúncios considerar na mediana do P2P
 const TIMEOUT_MS = 8000;
 
 const CURRENCIES = [
   { currency_code: 'BOB', currency_name: 'Boliviano', rate_type: 'fiat', source: 'p2p' },
-  { currency_code: 'BRL', currency_name: 'Real Brasileiro', rate_type: 'fiat', source: 'spot' },
+  { currency_code: 'BRL', currency_name: 'Real Brasileiro', rate_type: 'fiat', source: 'p2p', fallback: 'spot' },
   { currency_code: 'USDT', currency_name: 'Tether', rate_type: 'base', source: null }
 ];
 
@@ -27,13 +26,6 @@ async function request(url, body) {
   });
   if (!res.ok) throw new Error(`${url} respondeu ${res.status}`);
   return res.json();
-}
-
-function median(values) {
-  const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
-  if (sorted.length === 0) throw new Error('nenhum anúncio P2P encontrado');
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
 // --- Spot ---
@@ -50,31 +42,8 @@ async function bybitSpot(fiat) {
   return { buy: parseFloat(t.ask1Price), sell: parseFloat(t.bid1Price) };
 }
 
-// --- P2P ---
-
-async function binanceP2P(fiat) {
-  // tradeType é do ponto de vista do cliente: BUY = anúncios de quem vende USDT
-  const prices = async (tradeType) => {
-    const body = await request('https://p2p.binance.com/bapi/c2c/v2/friendly/c2c/adv/search', {
-      asset: 'USDT', fiat, tradeType, page: 1, rows: P2P_ADS, payTypes: [], publisherType: null
-    });
-    return median((body.data || []).map(ad => parseFloat(ad.adv.price)));
-  };
-  const [buy, sell] = await Promise.all([prices('BUY'), prices('SELL')]);
-  return { buy, sell };
-}
-
-async function bybitP2P(fiat) {
-  // side "1" = anúncios de quem vende USDT (cliente compra); "0" = de quem compra
-  const prices = async (side) => {
-    const body = await request('https://api2.bybit.com/fiat/otc/item/online', {
-      tokenId: 'USDT', currencyId: fiat, side, size: String(P2P_ADS), page: '1', amount: ''
-    });
-    return median((body.result?.items || []).map(ad => parseFloat(ad.price)));
-  };
-  const [buy, sell] = await Promise.all([prices('1'), prices('0')]);
-  return { buy, sell };
-}
+// --- P2P --- (fica no exchange.p2p.js, filtra pela quantidade aceita)
+const { binanceP2P, bybitP2P } = require('./exchange.p2p');
 
 const SOURCES = {
   spot: { binance: binanceSpot, bybit: bybitSpot },
@@ -118,11 +87,21 @@ class LiveExchangeRepository {
 
   async loadRows() {
     const now = new Date();
-    const rows = await Promise.all(CURRENCIES.map(async ({ source, ...currency }, i) => {
-      const q = source ? await quote(currency.currency_code, source) : { buy: 1, sell: 1, sources: [] };
+    const rows = await Promise.all(CURRENCIES.map(async ({ source, fallback, ...currency }, i) => {
+      let q = { buy: 1, sell: 1, sources: [] };
+      let usado = source;
       if (source) {
+        try {
+          q = await quote(currency.currency_code, source);
+        } catch (err) {
+          if (!fallback) throw err;
+          // p2p sem anuncio nenhum: usa o spot pra nao ficar sem cotacao
+          console.warn(`⚠️  ${currency.currency_code} ${source} falhou (${err.message}), usando ${fallback}`);
+          q = await quote(currency.currency_code, fallback);
+          usado = fallback;
+        }
         const detail = q.sources.map(s => `${s.exchange} ${s.buy.toFixed(4)}/${s.sell.toFixed(4)}`).join(', ');
-        console.log(`💱 ${currency.currency_code} (${source}): ${detail}`);
+        console.log(`💱 ${currency.currency_code} (${usado}): ${detail}`);
       }
       return {
         id: i + 1,

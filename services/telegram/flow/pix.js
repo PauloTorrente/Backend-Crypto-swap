@@ -5,6 +5,7 @@ const kyc = require('../kyc.client');
 const { end, btn, cancelRow, ask, esc } = require('./session');
 const { startPix, pixSearch, pixAskKey, pixSetKey, pixAskBob } = require('./pix.ask');
 const { pixConfirm } = require('./pix.confirm');
+const { showCode } = require('./pix.check');
 
 async function pixText(ctx, s, text) {
   switch (s.step) {
@@ -14,6 +15,12 @@ async function pixText(ctx, s, text) {
       const nome = text.replace(/\s+/g, ' ').slice(0, 80);
       if (nome.length < 2) return ask(ctx, 'Manda o nome (ou apelido da Binance) do cliente:', [cancelRow(s)]);
       s.data.client = { kind: 'P2P', nome };
+      return pixAskKey(ctx, s);
+    }
+    case 'rapidoname': {
+      const nome = text.replace(/\s+/g, ' ').slice(0, 80);
+      if (nome.length < 2) return ask(ctx, 'Manda o nome do cliente, ou pula:', [[btn(s, '⏭ Pular (avulso)', 'semnome')], cancelRow(s)]);
+      s.data.client = { kind: 'RAPIDO', nome };
       return pixAskKey(ctx, s);
     }
     case 'key': {
@@ -67,12 +74,23 @@ async function pixButton(ctx, s, action, arg) {
     s.step = 'p2pname';
     return ask(ctx, '🆕 Nome do cliente (ex.: apelido na Binance):', [cancelRow(s)]);
   }
+  if (action === 'who' && arg === 'rapido') {
+    s.step = 'rapidoname';
+    return ask(ctx, '⚡ <b>Câmbio rápido</b>: cliente que passa uma vez, sem KYC.\nNome do cliente (opcional):', [
+      [btn(s, '⏭ Pular (avulso)', 'semnome')],
+      cancelRow(s),
+    ]);
+  }
+  if (action === 'semnome' && s.step === 'rapidoname') {
+    s.data.client = { kind: 'RAPIDO', nome: 'Avulso' };
+    return pixAskKey(ctx, s);
+  }
   if (action === 'cli' && s.step === 'search') {
     const c = (s.data.results || [])[Number(arg)];
     if (!c) return;
     if (c.estado_kyc === 'BLOQUEADO') {
       end(ctx.chatId);
-      return ctx.sendTo(ctx.chatId, `⛔ <b>${esc(c.codigo)} · ${esc(c.nome)}</b> está <b>BLOQUEADO</b> no KYC. Pix não iniciado.`);
+      return ctx.sendTo(ctx.chatId, `⛔ <b>${esc(showCode(c.codigo))} · ${esc(c.nome)}</b> está <b>BLOQUEADO</b> no KYC. Pix não iniciado.`);
     }
     s.data.client = {
       kind: 'KYC', id: c.id, codigo: c.codigo, nome: c.nome, numero: c.numero,

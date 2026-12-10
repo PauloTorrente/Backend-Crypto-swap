@@ -3,6 +3,7 @@ const fmt = require('../format');
 const kyc = require('../kyc.client');
 const { btn, cancelRow, ask, esc } = require('./session');
 const { readFreeText, merge } = require('./kyc.text');
+const { showCode } = require('./pix.check');
 
 const DOC_TYPES = ['CPF', 'CI', 'NIE'];
 
@@ -52,7 +53,7 @@ async function kycReview(ctx, s) {
   if (s.data.dupes && s.data.dupes.length) {
     extra.push(
       '⚠️ <b>Já existe no KYC com nome parecido:</b>\n' +
-        s.data.dupes.map((c) => `• ${esc(c.codigo)} · ${esc(c.nome)}`).join('\n')
+        s.data.dupes.map((c) => `• ${esc(showCode(c.codigo))} · ${esc(c.nome)}`).join('\n')
     );
   }
   extra.push(

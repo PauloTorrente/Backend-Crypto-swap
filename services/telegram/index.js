@@ -4,11 +4,12 @@ const pix = require('./pix');
 const flow = require('./flow');
 const commands = require('./commands');
 const nota = require('./nota');
+const { listUsers } = require('./usuarios');
 const { handleStart } = require('./access');
 const { setup } = require('./setup');
 const { notifyLogin, notifyGowdEvent } = require('./notify');
 
-const { Subscriber, api, sendTo, broadcast, downloadFile } = bot;
+const { Subscriber, ensureSubscribers, api, sendTo, broadcast, downloadFile } = bot;
 const nameOf = (from = {}, fallback) => (from.username ? `@${from.username}` : from.first_name || fallback);
 
 // clique em botao: pix:... e do cartao de confirmar, f:... e das conversas
@@ -16,7 +17,9 @@ async function handleCallback(cb) {
   if (!cb.message) return;
   const data = String(cb.data || '');
   const chatId = String(cb.message.chat.id);
-  const isSubscriber = Boolean(await Subscriber.findByPk(chatId));
+  await ensureSubscribers();
+  const s = await Subscriber.findByPk(chatId);
+  const isSubscriber = Boolean(s && s.aprovado); // pendente nao clica em nada
   if (data.startsWith('pix:')) return pix.handlePixCallback({ cb, isSubscriber, api, broadcast });
   if (!data.startsWith('f:') && !data.startsWith('nf')) return;
   if (!isSubscriber) return api('answerCallbackQuery', { callback_query_id: cb.id, text: 'Sem permissão.' });
@@ -54,11 +57,19 @@ async function handleUpdate(update) {
   const chatId = String(msg.chat.id);
   const name = nameOf(msg.from, chatId);
   const reply = (t) => sendTo(chatId, t);
+  await ensureSubscribers();
   const sub = await Subscriber.findByPk(chatId);
   const ctx = { chatId, name, api, sendTo, download: downloadFile };
+  const username = msg.from && msg.from.username ? msg.from.username : null;
 
-  if (text.startsWith('/start')) return handleStart({ chatId, name, text, messageId: msg.message_id, sub, reply });
+  if (text.startsWith('/start')) return handleStart({ chatId, name, username, text, messageId: msg.message_id, sub, reply });
   if (!sub) return reply('🔒 Bot privado. Para ter acesso: <code>/start SUA_SENHA</code>');
+  if (username && sub.username !== username) await sub.update({ username, name }); // guarda o @ pra aparecer no PC
+  // senha certa mas ainda nao aprovado no PC: so pode sair
+  if (!sub.aprovado) {
+    if (/^\/stop\b/.test(text)) return commands['/stop']({ chatId, text, sub, reply });
+    return reply('⏳ Seu acesso está <b>aguardando aprovação</b> do administrador.');
+  }
 
   if (text.startsWith('/')) {
     if (await cancelRunning(chatId, text, reply)) return;
@@ -69,6 +80,7 @@ async function handleUpdate(update) {
   }
 
   if (text.startsWith('/kyc')) return flow.startKyc(ctx);
+  if (/^\/usuarios\b/.test(text)) return listUsers(reply);
   if (/^\/notas\b/.test(text)) return nota.listNotas(ctx);
   if (/^\/nota\b/.test(text)) return nota.pickPix(ctx);
   if (hasFile) return reply('📎 Para cadastrar um documento, use /kyc.');
@@ -79,11 +91,12 @@ async function handleUpdate(update) {
   }
   const cmd = commands[text.split(/[\s@]/)[0].toLowerCase()];
   if (cmd) return cmd({ chatId, text, sub, reply });
-  return reply('Comandos: /pix · /kyc · /nota · /notas · /hoje · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
+  return reply('Comandos: /pix · /kyc · /nota · /notas · /hoje · /usuarios · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
 }
 
 module.exports = {
   Subscriber,
+  handleAprovacao: require('./aprovacao').handleAprovacao,
   WEBHOOK_SECRET: bot.WEBHOOK_SECRET,
   setup,
   handleUpdate,

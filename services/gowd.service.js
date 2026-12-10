@@ -107,6 +107,8 @@ async function getBalances() {
 // keyType: CPF | CNPJ | EMAIL | PHONE | RANDOM, ou qrcodeData (Pix copia e cola). amount: número em reais.
 async function createPixPayout({ code, key, keyType, qrcodeData, amount, description }) {
   if (!configured()) throw new Error('GOWD não configurada');
+  // pix de producao so sai do servidor (o render poe RENDER=true), nunca de notebook
+  if (ENV === 'prd' && !process.env.RENDER) throw new Error('Pix de produção só pode sair do servidor (Render), não desta máquina');
   const base = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
   const body = {
     code,

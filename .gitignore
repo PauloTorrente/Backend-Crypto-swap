@@ -1,2 +1,8 @@
 # Ignore environment files
 .env
+
+# certificados e chaves nunca vao pro github
+*.pfx
+*.p12
+*.pem
+*.b64

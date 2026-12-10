@@ -13,6 +13,19 @@ const WEBHOOK_SECRET = crypto.createHash('sha256').update(`webhook:${TOKEN}`).di
 
 const enabled = () => Boolean(TOKEN);
 
+// cria as colunas novas (username, aprovado) na tabela antiga; quem ja existia fica pendente
+let schemaOk = false;
+async function ensureSubscribers() {
+  if (schemaOk) return;
+  const qi = sequelize.getQueryInterface();
+  const table = Subscriber.getTableName();
+  const cols = await qi.describeTable(table);
+  for (const name of ['username', 'aprovado', 'aprovado_em']) {
+    if (!cols[name]) await qi.addColumn(table, name, Subscriber.rawAttributes[name]);
+  }
+  schemaOk = true;
+}
+
 async function api(method, params) {
   const res = await fetch(`${API}/${method}`, {
     method: 'POST',
@@ -30,7 +43,9 @@ const sendTo = (chatId, text) =>
 async function recipients() {
   let subs = [];
   try {
-    subs = (await Subscriber.findAll({ attributes: ['chat_id'] })).map((s) => s.chat_id);
+    await ensureSubscribers();
+    // so quem foi aprovado no PC recebe as notificacoes
+    subs = (await Subscriber.findAll({ attributes: ['chat_id'], where: { aprovado: true } })).map((s) => s.chat_id);
   } catch (err) {
     console.error('⚠️ Telegram: erro ao ler inscritos:', err.message);
   }
@@ -91,4 +106,4 @@ async function downloadFile(msg) {
   return { buffer: Buffer.from(await res.arrayBuffer()), mime, filename };
 }
 
-module.exports = { Subscriber, WEBHOOK_SECRET, enabled, api, sendTo, broadcast, broadcastPhoto, downloadFile };
+module.exports = { Subscriber, ensureSubscribers, WEBHOOK_SECRET, enabled, api, sendTo, broadcast, broadcastPhoto, downloadFile };

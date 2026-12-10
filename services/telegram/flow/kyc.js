@@ -11,6 +11,7 @@ async function startKyc(ctx) {
   if (!kyc.configured()) {
     return ctx.sendTo(ctx.chatId, '⚠️ KYC não configurado no servidor (KYC_API_URL / KYC_API_USER / KYC_API_PASSWORD).');
   }
+  kyc.wake(); // acorda o kyc enquanto manda a foto
   const s = begin(ctx.chatId, 'kyc', 'front');
   return ask(ctx, '🪪 <b>Cadastro KYC</b>\n\nManda a foto da <b>frente</b> do documento (CPF, CI ou NIE).\n' +
     '<i>Se quiser, escreve na legenda (ou depois) os dados que souber, a IA usa pra completar.</i>', [cancelRow(s)]);

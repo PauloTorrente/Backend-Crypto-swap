@@ -68,7 +68,7 @@ async function registerCambio(order, edit, r) {
   try {
     const client = order.client_kind === 'KYC'
       ? `${order.client_code} · ${order.client_name}`
-      : `P2P · ${order.client_name}`;
+      : `${order.client_kind === 'RAPIDO' ? 'Rápido' : 'P2P'} · ${order.client_name}`;
     const c = await cambios.create({
       client,
       currency_received: 'BOB',

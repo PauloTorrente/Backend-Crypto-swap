@@ -14,6 +14,7 @@ const COMMANDS = [
   { command: 'nota', description: 'Emitir nota fiscal de um Pix' },
   { command: 'notas', description: 'Últimas notas fiscais emitidas' },
   { command: 'saldo', description: 'Saldo da conta GOWD' },
+  { command: 'usuarios', description: 'Quem tem acesso ao bot' },
   { command: 'cancelar', description: 'Cancelar o /pix ou /kyc em andamento' },
   { command: 'status', description: 'Ver se está cadastrado' },
   { command: 'stop', description: 'Parar notificações' },

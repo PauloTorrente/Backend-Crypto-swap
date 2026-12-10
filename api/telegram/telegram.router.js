@@ -21,6 +21,17 @@ router.post('/telegram/webhook', async (req, res) => {
   });
 });
 
+// aprovacao de acesso feita pelo PC do administrador (pedido assinado, ver scripts/aprovar.js)
+router.post('/telegram/aprovacao', async (req, res) => {
+  try {
+    const r = await telegram.handleAprovacao(req.body);
+    res.status(r.status).json(r.json);
+  } catch (err) {
+    console.error('⚠️ Aprovação:', err.message);
+    res.status(500).json({ erro: 'falha ao processar' });
+  }
+});
+
 // Postbacks da GOWD (Pix recebido/enviado). Assinatura: X-Signature-SHA256 = sha256=<hmac hex do corpo>
 router.post('/webhooks/gowd', async (req, res) => {
   const secret = process.env.GOWD_WEBHOOK_SECRET;

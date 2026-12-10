@@ -3,7 +3,9 @@ const { esc } = require('./session');
 
 const KEY_LABEL = { CPF: 'CPF', CNPJ: 'CNPJ', EMAIL: 'E-mail', PHONE: 'Celular', RANDOM: 'Aleatória' };
 
-const clientLabel = (c) => (c.kind === 'KYC' ? `${c.codigo} · ${c.nome}` : c.kind === 'DIRETO' ? c.nome : `P2P · ${c.nome}`);
+// o kyc manda o codigo como 117.0, mostra so 117 (no banco continua igual)
+const showCode = (codigo) => String(codigo ?? '').replace(/\.0+$/, '');
+const clientLabel = (c) => (c.kind === 'KYC' ? `${showCode(c.codigo)} · ${String(c.nome).replace(/\s+/g, " ")}` : c.kind === 'DIRETO' ? c.nome : c.kind === 'RAPIDO' ? `Rápido · ${c.nome}` : `P2P · ${c.nome}`);
 
 // compara o cpf mascarado do kyc com a chave (so os digitos que aparecem)
 function maskedCpfMatches(masked, digits) {
@@ -35,4 +37,5 @@ function keyCheck(s) {
   return '⚠️ <b>Chave nova</b> para esse cliente: confirme com ele antes de enviar.';
 }
 
-module.exports = { KEY_LABEL, clientLabel, maskedCpfMatches, keyCheck };
+module.exports = {
+  showCode, KEY_LABEL, clientLabel, maskedCpfMatches, keyCheck };

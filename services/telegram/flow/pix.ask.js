@@ -5,7 +5,7 @@ const brcode = require('../../pix.brcode');
 const kyc = require('../kyc.client');
 const gowd = require('../../gowd.service');
 const { begin, end, btn, cancelRow, ask, esc } = require('./session');
-const { KEY_LABEL, clientLabel, keyCheck } = require('./pix.check');
+const { KEY_LABEL, clientLabel, keyCheck, showCode } = require('./pix.check');
 const { pixConfirm } = require('./pix.confirm');
 
 const MAX_RESULTS = 8;
@@ -14,10 +14,12 @@ const MAX_RESULTS = 8;
 async function startPix(ctx) {
   if (!pix.canSend(ctx.chatId)) return ctx.sendTo(ctx.chatId, '⛔ Você não tem permissão para enviar Pix pelo bot.');
   if (!gowd.configured()) return ctx.sendTo(ctx.chatId, '⚠️ Envio de Pix não configurado no servidor (credenciais GOWD).');
+  kyc.wake(); // ja vai acordando o kyc enquanto escolhe
   const s = begin(ctx.chatId, 'pix', 'who');
   return ask(ctx, '💸 <b>Novo Pix</b>\n\nÉ pra quem?', [
     [btn(s, '🔁 Cliente recorrente (KYC)', 'who', 'kyc')],
     [btn(s, '🆕 Cliente novo (P2P)', 'who', 'p2p')],
+    [btn(s, '⚡ Câmbio rápido (cliente avulso)', 'who', 'rapido')],
     [btn(s, '➡️ Transferência direta (sem câmbio)', 'who', 'direto')],
     cancelRow(s),
   ]);
@@ -40,7 +42,7 @@ async function pixSearch(ctx, s, term) {
     c.estado_kyc === 'BLOQUEADO' ? '⛔ ' : c.lista_restritiva_alerta ? '⚠️ ' : c.estado_kyc === 'PENDENTE' ? '⏳ ' : '';
   const more = list.length > MAX_RESULTS ? `\n<i>Mostrando ${MAX_RESULTS} de ${list.length}: escreva mais do nome para filtrar.</i>` : '';
   return ask(ctx, `Achei ${list.length} cliente(s). Qual é?${more}\n<i>Ou manda outro nome/código.</i>`, [
-    ...s.data.results.map((c, i) => [btn(s, `${flag(c)}${c.codigo} · ${c.nome}`.slice(0, 60), 'cli', i)]),
+    ...s.data.results.map((c, i) => [btn(s, `${flag(c)}${showCode(c.codigo)} · ${c.nome.replace(/\s+/g, ' ')}`.slice(0, 60), 'cli', i)]),
     cancelRow(s),
   ]);
 }
@@ -48,7 +50,7 @@ async function pixSearch(ctx, s, term) {
 async function pixAskKey(ctx, s) {
   s.step = 'key';
   const c = s.data.client;
-  const keys = await pix.keyHistory(c.kind === 'KYC' ? { client_code: c.codigo } : { client_name: c.nome });
+  const keys = c.kind === 'RAPIDO' ? [] : await pix.keyHistory(c.kind === 'KYC' ? { client_code: c.codigo } : { client_name: c.nome });
   s.data.keys = keys.slice(0, 5);
   const notes = [];
   if (c.estado_kyc === 'PENDENTE') notes.push('⏳ KYC deste cliente ainda <b>pendente</b>.');
@@ -106,10 +108,8 @@ async function pixAskBob(ctx, s) {
     return pixConfirm(ctx, s);
   }
   s.step = 'bob';
-  return ask(ctx, '💱 E quantos <b>BOB</b> o cliente vai mandar?', [
-    [btn(s, '➖ Sem câmbio (só o Pix)', 'nobob')],
-    cancelRow(s),
-  ]);
+  const semCambio = s.data.client.kind === 'RAPIDO' ? [] : [[btn(s, '➖ Sem câmbio (só o Pix)', 'nobob')]];
+  return ask(ctx, '💱 E quantos <b>BOB</b> o cliente vai mandar?', [...semCambio, cancelRow(s)]);
 }
 
 module.exports = { startPix, pixSearch, pixAskKey, pixSetKey, pixAskBob };

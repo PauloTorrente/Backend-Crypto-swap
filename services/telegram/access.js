@@ -23,9 +23,10 @@ function samePassword(a, b) {
   return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
-async function handleStart({ chatId, name, text, messageId, sub, reply }) {
+async function handleStart({ chatId, name, username, text, messageId, sub, reply }) {
   await api('deleteMessage', { chat_id: chatId, message_id: messageId }); // apaga a senha do chat
-  if (sub) return reply('✅ Você já está cadastrado para receber as notificações.');
+  if (sub && sub.aprovado) return reply('✅ Você já está cadastrado para receber as notificações.');
+  if (sub) return reply('⏳ Seu acesso está <b>aguardando aprovação</b> do administrador.');
 
   const f = fails.get(chatId) || { count: 0, blockedUntil: 0 };
   if (Date.now() < f.blockedUntil) {
@@ -36,9 +37,15 @@ async function handleStart({ chatId, name, text, messageId, sub, reply }) {
   const password = extractPassword(text);
   if (ACCESS_PASSWORD && password && samePassword(password, ACCESS_PASSWORD)) {
     fails.delete(chatId);
-    await Subscriber.upsert({ chat_id: chatId, name });
-    console.log(`🔔 Telegram: novo inscrito ${name} (${chatId})`);
-    return reply(fmt.accessGranted());
+    // senha certa so cria o pedido, quem libera e o PC do administrador
+    await Subscriber.create({ chat_id: chatId, name, username, aprovado: false });
+    console.log(`🔔 Telegram: pedido de acesso de ${name} (${chatId})`);
+    await reply('🔑 Senha certa. Agora o administrador precisa <b>aprovar seu acesso</b>. Você recebe uma mensagem quando for liberado.');
+    // avisa quem ja esta aprovado; se a senha vazar, todo mundo fica sabendo
+    return broadcast(
+      `🔔 <b>Pedido de acesso ao bot</b>\nUsuário: ${fmt.escapeHtml(name)}\nChat: <code>${fmt.escapeHtml(chatId)}</code>\n` +
+        '<i>Só é liberado se for aprovado no PC do administrador (npm run aprovar). Se não reconhece, troque o BOT_ACCESS_PASSWORD.</i>'
+    );
   }
 
   f.count += 1;

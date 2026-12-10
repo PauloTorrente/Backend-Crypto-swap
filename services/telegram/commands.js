@@ -72,9 +72,9 @@ async function cambio({ text, reply }) {
 }
 
 async function status({ chatId, sub, reply }) {
-  const total = await Subscriber.count();
+  const total = await Subscriber.count({ where: { aprovado: true } });
   const since = sub.createdAt.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
-  return reply(`✅ Cadastrado desde ${fmt.escapeHtml(since)}.\n👥 Inscritos: ${total}\n🆔 Chat: <code>${fmt.escapeHtml(chatId)}</code>`);
+  return reply(`✅ Cadastrado desde ${fmt.escapeHtml(since)}.\n👥 Aprovados: ${total}\n🆔 Chat: <code>${fmt.escapeHtml(chatId)}</code>`);
 }
 
 async function stop({ sub, reply }) {
