@@ -78,8 +78,8 @@ async function pixSetKey(ctx, s, fields) {
 }
 
 async function checkLimits(ctx, amount) {
-  if (amount > pix.MAX_VALUE) {
-    await ctx.sendTo(ctx.chatId, `⛔ Acima do limite por Pix do bot (${esc(fmt.money(pix.MAX_VALUE))}). Manda outro valor.`);
+  if (amount > pix.maxValue()) {
+    await ctx.sendTo(ctx.chatId, `⛔ Acima do ${esc(pix.maxLabel())}. Manda outro valor.`);
     return false;
   }
   const today = await pix.sentToday();

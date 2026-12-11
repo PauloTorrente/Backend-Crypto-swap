@@ -10,6 +10,11 @@ const MAX_VALUE = Number(process.env.PIX_MAX_VALUE || 20000);
 
 const DAILY_LIMIT = Number(process.env.PIX_DAILY_LIMIT || 80000);
 
+// modo noturno ligado (pelo botao ou /noturno) o maximo por pix cai pra 5 mil
+const noturno = require('../noturno');
+const maxValue = () => (noturno.ativo() ? Math.min(noturno.NIGHT_MAX, MAX_VALUE) : MAX_VALUE);
+const maxLabel = () => (noturno.ativo() ? `limite do modo noturno: ${fmt.money(maxValue())}` : `limite por Pix: ${fmt.money(MAX_VALUE)}`);
+
 const CONFIRM_MS = Number(process.env.PIX_CONFIRM_MINUTES || 5) * 60000;
 
 const ADMIN_IDS = (process.env.TELEGRAM_ADMIN_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -90,9 +95,10 @@ function friendlyError(err) {
   const inner = m.match(/"message"\s*:\s*"([^"]+)"/);
   if (inner) m = inner[1];
   if (/Pix key not found|Entidade não encontrada|Consulta Chave/i.test(m)) return 'Chave Pix não encontrada';
+  if (/lookup limit|limit was reached/i.test(m)) return 'Banco Central limitou a consulta da chave Pix. Espere 1 minuto e faça o /pix de novo';
   if (/insufficient|saldo/i.test(m)) return 'Saldo insuficiente';
   if (err.status === 403 || /Cloudflare|blocked/i.test(m)) return 'GOWD bloqueou o acesso (IP não liberado?)';
   return m.replace(/^GOWD HTTP \d+: /, '').slice(0, 120);
 }
 
-module.exports = { PixOrder, MAX_VALUE, DAILY_LIMIT, CONFIRM_MS, MAX_CODE_TRIES, pendingCode, canSend, ensureSchema, sentToday, keyHistory, expired, registerCambio, friendlyError };
+module.exports = { PixOrder, MAX_VALUE, DAILY_LIMIT, maxValue, maxLabel, CONFIRM_MS, MAX_CODE_TRIES, pendingCode, canSend, ensureSchema, sentToday, keyHistory, expired, registerCambio, friendlyError };

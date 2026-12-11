@@ -3,6 +3,7 @@ const fmt = require('./format');
 const { WEBHOOK_SECRET, enabled, api, broadcast } = require('./bot');
 const { hasPassword } = require('./access');
 const { scheduleDaily } = require('./daily');
+const { scheduleNoturno } = require('./noturno');
 
 const COMMANDS = [
   { command: 'start', description: 'Ativar notificações (com senha)' },
@@ -14,6 +15,7 @@ const COMMANDS = [
   { command: 'nota', description: 'Emitir nota fiscal de um Pix' },
   { command: 'notas', description: 'Últimas notas fiscais emitidas' },
   { command: 'saldo', description: 'Saldo da conta GOWD' },
+  { command: 'noturno', description: 'Modo noturno: máximo de R$ 5 mil por Pix' },
   { command: 'usuarios', description: 'Quem tem acesso ao bot' },
   { command: 'cancelar', description: 'Cancelar o /pix ou /kyc em andamento' },
   { command: 'status', description: 'Ver se está cadastrado' },
@@ -26,6 +28,7 @@ async function setup() {
     return;
   }
   scheduleDaily();
+  scheduleNoturno();
   if (!hasPassword()) console.error('🔴 BOT_ACCESS_PASSWORD vazio: ninguém consegue se cadastrar no bot!');
   const base = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
   if (!base) {

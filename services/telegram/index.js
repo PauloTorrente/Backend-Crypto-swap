@@ -5,6 +5,7 @@ const flow = require('./flow');
 const commands = require('./commands');
 const nota = require('./nota');
 const { listUsers } = require('./usuarios');
+const noturno = require('./noturno');
 const { handleStart } = require('./access');
 const { setup } = require('./setup');
 const { notifyLogin, notifyGowdEvent } = require('./notify');
@@ -21,6 +22,7 @@ async function handleCallback(cb) {
   const s = await Subscriber.findByPk(chatId);
   const isSubscriber = Boolean(s && s.aprovado); // pendente nao clica em nada
   if (data.startsWith('pix:')) return pix.handlePixCallback({ cb, isSubscriber, api, broadcast });
+  if (data.startsWith('nt:')) return isSubscriber ? noturno.handleCallback(cb, nameOf(cb.from, chatId)) : null;
   if (!data.startsWith('f:') && !data.startsWith('nf')) return;
   if (!isSubscriber) return api('answerCallbackQuery', { callback_query_id: cb.id, text: 'Sem permissão.' });
   const ctx = { chatId, name: nameOf(cb.from, chatId), api, sendTo, download: downloadFile };
@@ -81,6 +83,7 @@ async function handleUpdate(update) {
 
   if (text.startsWith('/kyc')) return flow.startKyc(ctx);
   if (/^\/usuarios\b/.test(text)) return listUsers(reply);
+  if (/^\/noturno\b/.test(text)) return noturno.comando({ chatId, text, name, reply });
   if (/^\/notas\b/.test(text)) return nota.listNotas(ctx);
   if (/^\/nota\b/.test(text)) return nota.pickPix(ctx);
   if (hasFile) return reply('📎 Para cadastrar um documento, use /kyc.');
@@ -91,7 +94,7 @@ async function handleUpdate(update) {
   }
   const cmd = commands[text.split(/[\s@]/)[0].toLowerCase()];
   if (cmd) return cmd({ chatId, text, sub, reply });
-  return reply('Comandos: /pix · /kyc · /nota · /notas · /hoje · /usuarios · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
+  return reply('Comandos: /pix · /kyc · /nota · /notas · /hoje · /noturno · /usuarios · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
 }
 
 module.exports = {

@@ -3,7 +3,7 @@ const fmt = require('../format');
 const gowd = require('../../gowd.service');
 const brcode = require('../../pix.brcode');
 const { parseAmount, parseKey } = require('./parse');
-const { PixOrder, MAX_VALUE, DAILY_LIMIT, CONFIRM_MS, canSend, ensureSchema, sentToday } = require('./orders');
+const { PixOrder, maxValue, maxLabel, DAILY_LIMIT, CONFIRM_MS, canSend, ensureSchema, sentToday } = require('./orders');
 
 // copia e cola do atalho antigo /pix CODIGO
 async function fromCopiaECola({ code, rest }, chatId, sendTo) {
@@ -66,8 +66,8 @@ async function handlePixCommand({ chatId, name, text, api, sendTo }) {
     };
   }
   const { amount } = fields;
-  if (amount > MAX_VALUE) {
-    return sendTo(chatId, `⛔ Valor acima do limite por Pix do bot (${fmt.money(MAX_VALUE)}). Use o painel da GOWD.`);
+  if (amount > maxValue()) {
+    return sendTo(chatId, `⛔ Valor acima do ${maxLabel()}. Use o painel da GOWD.`);
   }
   const today = await sentToday();
   if (today + amount > DAILY_LIMIT) {

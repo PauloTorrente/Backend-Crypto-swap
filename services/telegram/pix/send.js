@@ -2,7 +2,8 @@
 const fmt = require('../format');
 const gowd = require('../../gowd.service');
 const totp = require('../totp');
-const { PixOrder, MAX_CODE_TRIES, pendingCode, canSend, expired, registerCambio, friendlyError } = require('./orders');
+const noturno = require('../noturno');
+const { PixOrder, maxValue, maxLabel, MAX_CODE_TRIES, pendingCode, canSend, expired, registerCambio, friendlyError } = require('./orders');
 
 const editCard = (api, chatId, messageId, text) =>
   api('editMessageText', { chat_id: chatId, message_id: messageId, text, parse_mode: 'HTML' });
@@ -51,10 +52,50 @@ async function handlePixCallback({ cb, isSubscriber, api, broadcast }) {
   return sendOrder({ order, chatId, cardId: cb.message.message_id, name, api, broadcast, answer });
 }
 
+// limite de consulta de chave do banco central (dict): espera e tenta de novo
+const DICT_LIMIT = /lookup limit|limit was reached/i;
+const waitSecs = (m) => Math.min(30, Number((String(m).match(/in (\d+) seconds?/i) || [])[1] || 10) + 1);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function payout(order, edit, tries = 3) {
+  for (let i = 1; ; i++) {
+    let r = null;
+    let err = null;
+    try {
+      r = await gowd.createPixPayout({
+        code: i === 1 ? order.id : `${order.id}-${i}`, // a falha anterior nao moveu dinheiro, codigo novo pra gowd nao devolver o erro antigo
+        key: order.pix_key,
+        keyType: order.key_type,
+        qrcodeData: order.qrcode_data,
+        amount: order.amount,
+        description: order.description,
+      });
+    } catch (e) {
+      err = e;
+    }
+    const msg = err ? err.message : ['ERROR', 'CANCELED', 'EXPIRED'].includes(r.status) ? r.errorMessage || '' : '';
+    if (!DICT_LIMIT.test(msg) || i >= tries) {
+      if (err) throw err;
+      return r;
+    }
+    const s = waitSecs(msg);
+    console.warn(`⏳ Pix bot ${order.id}: limite do DICT, tentando de novo em ${s}s (${i + 1}/${tries})`);
+    await edit(fmt.pixResult(order, 'SENDING') + `\n⏳ O Banco Central pediu pra esperar a consulta da chave. Tentando de novo em ${s}s (${i + 1}/${tries})...`);
+    await sleep(s * 1000);
+  }
+}
+
 // aqui manda o pix de verdade
 async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer = async () => {} }) {
   const { id } = order;
   const edit = (text) => editCard(api, chatId, cardId, text);
+  // modo noturno pode ter sido ligado entre o pedido e o codigo
+  await noturno.carregar();
+  if (Number(order.amount) > maxValue()) {
+    await PixOrder.update({ status: 'CANCELED' }, { where: { id, status: 'AWAITING' } });
+    await answer('Pix cancelado: modo noturno ativo.');
+    return edit(fmt.pixResult(order, 'CANCELED') + `\n⛔ Cancelado: acima do ${fmt.escapeHtml(maxLabel())}.`);
+  }
   // so passa se ainda tiver AWAITING, evita mandar 2x
   const [n] = await PixOrder.update({ status: 'SENDING' }, { where: { id, status: 'AWAITING' } });
   if (!n) return answer('Este pedido já foi processado.');
@@ -62,14 +103,7 @@ async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer =
   await edit(fmt.pixResult(order, 'SENDING'));
 
   try {
-    const r = await gowd.createPixPayout({
-      code: order.id,
-      key: order.pix_key,
-      keyType: order.key_type,
-      qrcodeData: order.qrcode_data,
-      amount: order.amount,
-      description: order.description,
-    });
+    const r = await payout(order, edit);
     const failed = ['ERROR', 'CANCELED', 'EXPIRED'].includes(r.status);
     await order.update({
       status: failed ? 'FAILED' : 'SENT',
