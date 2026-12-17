@@ -21,6 +21,9 @@ app.use('/api', router);
 // Página para baixar o histórico de cotações em .txt
 app.get('/historico', (req, res) => res.sendFile(path.join(__dirname, 'public', 'historico.html')));
 
+// politica de privacidade, a meta pede o link pra liberar o whatsapp
+app.get('/privacidade', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacidade.html')));
+
 app.get('/', async (req, res) => {
   try {
     // Sequelize retorna [resultados, metadata] em consultas brutas
