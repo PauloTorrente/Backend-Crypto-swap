@@ -37,8 +37,8 @@ async function api(method, params) {
   return res;
 }
 
-const sendTo = (chatId, text) =>
-  api('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true });
+const sendTo = (chatId, text, replyMarkup) =>
+  api('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(replyMarkup && { reply_markup: replyMarkup }) });
 
 async function recipients() {
   let subs = [];
@@ -53,11 +53,11 @@ async function recipients() {
 }
 
 // manda pra todos, nunca da throw pra nao derrubar quem chamou
-async function broadcast(text) {
+async function broadcast(text, replyMarkup) {
   if (!enabled()) return;
   try {
     for (const chatId of await recipients()) {
-      const res = await sendTo(chatId, text);
+      const res = await sendTo(chatId, text, replyMarkup);
       if (res.status === 403) await Subscriber.destroy({ where: { chat_id: chatId } }); // bloqueou o bot
     }
   } catch (err) {
@@ -83,6 +83,19 @@ async function broadcastPhoto(png, caption, filename = 'comprovante.png') {
   }
 }
 
+// manda uma imagem pra um chat so, com botoes se precisar
+async function sendPhoto(chatId, png, caption, filename, replyMarkup) {
+  const form = new FormData();
+  form.append('chat_id', chatId);
+  form.append('caption', caption);
+  form.append('parse_mode', 'HTML');
+  if (replyMarkup) form.append('reply_markup', JSON.stringify(replyMarkup));
+  form.append('photo', new Blob([png], { type: 'image/png' }), filename);
+  const res = await fetch(`${API}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) console.error(`⚠️ Telegram sendPhoto ${res.status}: ${await res.text()}`);
+  return res;
+}
+
 // baixa a foto que mandaram no chat
 async function downloadFile(msg) {
   let fileId;
@@ -106,4 +119,4 @@ async function downloadFile(msg) {
   return { buffer: Buffer.from(await res.arrayBuffer()), mime, filename };
 }
 
-module.exports = { Subscriber, ensureSubscribers, WEBHOOK_SECRET, enabled, api, sendTo, broadcast, broadcastPhoto, downloadFile };
+module.exports = { Subscriber, ensureSubscribers, WEBHOOK_SECRET, enabled, api, sendTo, broadcast, broadcastPhoto, sendPhoto, downloadFile };

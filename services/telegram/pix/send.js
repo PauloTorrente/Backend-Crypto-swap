@@ -3,7 +3,8 @@ const fmt = require('../format');
 const gowd = require('../../gowd.service');
 const totp = require('../totp');
 const noturno = require('../noturno');
-const { PixOrder, maxValue, maxLabel, MAX_CODE_TRIES, pendingCode, canSend, expired, registerCambio, friendlyError } = require('./orders');
+const { PixOrder, maxValue, maxLabel, MAX_CODE_TRIES, pendingCode, canSend, expired, registerCambio } = require('./orders');
+const { salvar, falhou } = require('./resultado');
 
 const editCard = (api, chatId, messageId, text) =>
   api('editMessageText', { chat_id: chatId, message_id: messageId, text, parse_mode: 'HTML' });
@@ -86,9 +87,12 @@ async function payout(order, edit, tries = 3) {
 }
 
 // aqui manda o pix de verdade
-async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer = async () => {} }) {
+async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer: responder = async () => {} }) {
   const { id } = order;
-  const edit = (text) => editCard(api, chatId, cardId, text);
+  // telegram fora do ar nao pode atrapalhar o pix
+  const calmo = (fn) => (text) => fn(text).catch((err) => console.error('⚠️ Telegram no Pix:', err.message));
+  const edit = calmo((text) => editCard(api, chatId, cardId, text));
+  const answer = calmo(responder);
   // modo noturno pode ter sido ligado entre o pedido e o codigo
   await noturno.carregar();
   if (Number(order.amount) > maxValue()) {
@@ -102,33 +106,29 @@ async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer =
   await answer('Enviando Pix...');
   await edit(fmt.pixResult(order, 'SENDING'));
 
+  let r;
   try {
-    const r = await payout(order, edit);
-    const failed = ['ERROR', 'CANCELED', 'EXPIRED'].includes(r.status);
-    await order.update({
-      status: failed ? 'FAILED' : 'SENT',
-      gowd_id: r.id,
-      gowd_status: r.status,
-      error: r.errorMessage || null,
-    });
-    await edit(fmt.pixResult(order, failed ? 'FAILED' : 'SENT', r));
-    console.log(`💸 Pix bot: ${order.id} ${order.amount} -> ${order.pix_key} status=${r.status} por ${name}`);
-    if (!failed && order.bob_amount) await registerCambio(order, edit, r);
-    if (!failed) {
-      const nota = require('../nota'); // aqui dentro pra nao dar require circular
-      if (nota.configured()) {
-        await api('sendMessage', { chat_id: chatId, text: '🧾 Emitir nota fiscal deste Pix?', reply_markup: nota.offerButton(order.id) });
-      }
-      await broadcast(
-        `🔔 <b>Pix solicitado pelo bot</b> por ${fmt.escapeHtml(name)}: ` +
-          `${fmt.escapeHtml(fmt.money(order.amount))} para <code>${fmt.escapeHtml(order.pix_key)}</code>`
-      );
-    }
+    r = await payout(order, edit);
   } catch (err) {
-    console.error('❌ Pix bot falhou:', err.message);
-    await order.update({ status: 'FAILED', error: err.message });
-    await edit(fmt.pixResult(order, 'FAILED', { errorMessage: friendlyError(err) }));
+    return falhou(order, err, edit);
   }
+  // daqui pra baixo a gowd ja respondeu, nenhum erro pode virar FAILED
+  const failed = ['ERROR', 'CANCELED', 'EXPIRED'].includes(r.status);
+  const salvo = await salvar(order, { status: failed ? 'FAILED' : 'SENT', gowd_id: r.id, gowd_status: r.status, error: r.errorMessage || null });
+  await edit(fmt.pixResult(order, failed ? 'FAILED' : 'SENT', r));
+  console.log(`💸 Pix bot: ${order.id} ${order.amount} -> ${order.pix_key} status=${r.status} por ${name}`);
+  if (failed) return null;
+  if (!salvo) await broadcast(`🚨 <b>O Pix ${id} SAIU mas não ficou salvo no banco.</b> Não mande de novo.`);
+  if (order.bob_amount) await registerCambio(order, edit, r);
+  const nota = require('../nota'); // aqui dentro pra nao dar require circular
+  if (nota.configured()) {
+    await api('sendMessage', { chat_id: chatId, text: '🧾 Emitir nota fiscal deste Pix?', reply_markup: nota.offerButton(order.id) })
+      .catch((err) => console.error('⚠️ Oferta de nota:', err.message));
+  }
+  return broadcast(
+    `🔔 <b>Pix solicitado pelo bot</b> por ${fmt.escapeHtml(name)}: ` +
+      `${fmt.escapeHtml(fmt.money(order.amount))} para <code>${fmt.escapeHtml(order.pix_key)}</code>`
+  );
 }
 
 module.exports = { editCard, handlePixCallback, sendOrder };

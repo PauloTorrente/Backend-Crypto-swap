@@ -6,6 +6,10 @@ const { startKyc, guessType, kycPhoto, kycButton, kycTyped } = require('./kyc');
 const { kycEdit, isoDate } = require('./kyc.review');
 const { maskedCpfMatches } = require('./pix.check');
 const nota = () => require('../nota'); // tarde pra nao dar require circular
+const cobro = () => require('../cobro');
+const taxa = () => require('../taxa');
+const zap = () => require('../zap');
+const comprovante = () => require('../comprovante');
 
 const friendly = (err) =>
   err instanceof kyc.KycError ? err.message : 'Erro inesperado: ' + String(err.message || err).slice(0, 150);
@@ -22,8 +26,18 @@ async function handleMessage(ctx, msg, text) {
       else if (['front', 'back'].includes(s.step) && text) await kycTyped(ctx, s, text);
       else if (['front', 'back'].includes(s.step)) await ask(ctx, 'Manda a <b>foto</b> do documento.', [cancelRow(s)]);
       else await ask(ctx, 'Use os botões acima, ou /cancelar.');
+    } else if (s.kind === 'comprovante') {
+      if (hasFile) await comprovante().compFile(ctx, s, msg);
+      else if (text) await comprovante().compText(ctx, s, text);
+      else await ask(ctx, 'Manda a planilha, ou use os botões.');
     } else if (s.kind === 'nota' && text) {
       await nota().notaText(ctx, s, text);
+    } else if (s.kind === 'cobro' && text) {
+      await cobro().cobroText(ctx, s, text);
+    } else if (s.kind === 'taxa' && text) {
+      await taxa().taxaText(ctx, s, text);
+    } else if (s.kind === 'zap' && text) {
+      await zap().zapText(ctx, s, text);
     } else if (text) {
       await pixText(ctx, s, text);
     }
@@ -53,7 +67,10 @@ async function handleCallback(ctx, cb) {
       return ctx.sendTo(ctx.chatId, '🚫 Cancelado.');
     }
     if (s.kind === 'pix') return await pixButton(ctx, s, action, arg);
+    if (s.kind === 'comprovante') return await comprovante().compButton(ctx, s, action, arg);
     if (s.kind === 'nota') return await nota().notaButton(ctx, s, action, arg);
+    if (s.kind === 'cobro') return await cobro().cobroButton(ctx, s, action);
+    if (s.kind === 'taxa') return await taxa().taxaButton(ctx, s, action);
     return await kycButton(ctx, s, action, arg);
   } catch (err) {
     console.error(`⚠️ Conversa ${s.kind}/${s.step}:`, err.message);

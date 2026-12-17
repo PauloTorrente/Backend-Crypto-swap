@@ -4,16 +4,26 @@ const { WEBHOOK_SECRET, enabled, api, broadcast } = require('./bot');
 const { hasPassword } = require('./access');
 const { scheduleDaily } = require('./daily');
 const { scheduleNoturno } = require('./noturno');
+const { scheduleCobros } = require('./cobro/store');
+const { scheduleMovimentos } = require('./movimentos');
+const { scheduleTaxa } = require('./taxa/vigia');
+const { scheduleZap } = require('../zap');
 
 const COMMANDS = [
   { command: 'start', description: 'Ativar notificações (com senha)' },
   { command: 'pix', description: 'Enviar Pix passo a passo (cliente, chave, valor, BOB)' },
+  { command: 'cobrar', description: 'Cobrar em BOB por QR: /cobrar 1500 Juan' },
+  { command: 'cobros', description: 'Últimos cobros por QR' },
+  { command: 'extrato', description: 'Saldo e movimentos da conta (Banco Económico)' },
   { command: 'kyc', description: 'Cadastrar cliente pela foto do documento' },
+  { command: 'taxa', description: 'Câmbio em uso: ver e mudar' },
+  { command: 'anuncios', description: 'Anúncios que formam o câmbio' },
   { command: 'cambio', description: 'Cotação BOB/BRL (ex: /cambio 0.025 1000)' },
   { command: 'lucro', description: 'Simular lucro: /lucro 1000 BOB 470' },
   { command: 'hoje', description: 'Lucro dos câmbios de hoje' },
   { command: 'nota', description: 'Emitir nota fiscal de um Pix' },
   { command: 'notas', description: 'Últimas notas fiscais emitidas' },
+  { command: 'comprovante', description: 'Comprovante de uma ordem USDT da planilha' },
   { command: 'saldo', description: 'Saldo da conta GOWD' },
   { command: 'noturno', description: 'Modo noturno: máximo de R$ 5 mil por Pix' },
   { command: 'usuarios', description: 'Quem tem acesso ao bot' },
@@ -29,6 +39,10 @@ async function setup() {
   }
   scheduleDaily();
   scheduleNoturno();
+  scheduleCobros();
+  scheduleMovimentos();
+  scheduleTaxa();
+  scheduleZap();
   if (!hasPassword()) console.error('🔴 BOT_ACCESS_PASSWORD vazio: ninguém consegue se cadastrar no bot!');
   const base = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
   if (!base) {

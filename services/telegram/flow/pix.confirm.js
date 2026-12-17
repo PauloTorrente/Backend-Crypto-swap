@@ -48,6 +48,7 @@ async function pixConfirm(ctx, s) {
     const body = await res.json();
     if (body && body.result) await order.update({ message_id: body.result.message_id });
   } catch { /* sem message_id */ }
+  return order;
 }
 
 module.exports = { pixConfirm };

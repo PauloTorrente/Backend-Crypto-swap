@@ -66,14 +66,14 @@ function cambio(pairs, usdt, amount, defaultMargin) {
     ['$$$   CAMBIO  BOB/BRL   $$$'],
     [
       `BOB/BRL ${n(pairs.bob_per_brl)}`,
-      `margem ${n(pairs.margin, 3)}` + (custom ? ` (padrao ${n(defaultMargin, 3)})` : ''),
+      pairs.manual ? 'cambio definido no /taxa' : `margem ${n(pairs.margin, 3)}` + (custom ? ` (padrao ${n(defaultMargin, 3)})` : ''),
     ],
     [...list, ['Data', fmtDate()]],
     footer
   );
   const line =
     `BOB/BRL ${n(pairs.bob_per_brl)} | BOB→BRL ${n(pairs.BOB_BRL)} | ` +
-    `BRL→BOB ${n(pairs.BRL_BOB)} (margem ${n(pairs.margin, 3)})`;
+    `BRL→BOB ${n(pairs.BRL_BOB)} (${pairs.manual ? 'definido no /taxa' : `margem ${n(pairs.margin, 3)}`})`;
   const title = custom ? `💱 <b>Câmbio BOB/BRL</b> — margem ${n(pairs.margin, 3)}` : '💱 <b>Câmbio BOB/BRL</b>';
   const note = custom ? '\n<i>Simulação com margem personalizada. A cotação do sistema continua com a margem padrão.</i>' : '';
   return wrapPre(title, art, `<code>${escapeHtml(line)}</code>${note}`);

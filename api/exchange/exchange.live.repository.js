@@ -42,9 +42,7 @@ async function bybitSpot(fiat) {
   return { buy: parseFloat(t.ask1Price), sell: parseFloat(t.bid1Price) };
 }
 
-// --- P2P --- (fica no exchange.p2p.js, filtra pela quantidade aceita)
-const { binanceP2P, bybitP2P } = require('./exchange.p2p');
-
+const { binanceP2P, bybitP2P } = require('./exchange.p2p'); // filtra pela quantidade aceita
 const SOURCES = {
   spot: { binance: binanceSpot, bybit: bybitSpot },
   p2p: { binance: binanceP2P, bybit: bybitP2P }
@@ -70,6 +68,7 @@ class LiveExchangeRepository {
   constructor() {
     this.cache = null;
     this.cachedAt = 0;
+    this.detalhes = {}; // anuncios usados em cada moeda, pro relatorio do bot
   }
 
   // Guarda a promise (não o resultado) para que chamadas simultâneas compartilhem a mesma busca.
@@ -100,6 +99,7 @@ class LiveExchangeRepository {
           q = await quote(currency.currency_code, fallback);
           usado = fallback;
         }
+        this.detalhes[currency.currency_code] = q.sources;
         const detail = q.sources.map(s => `${s.exchange} ${s.buy.toFixed(4)}/${s.sell.toFixed(4)}`).join(', ');
         console.log(`💱 ${currency.currency_code} (${usado}): ${detail}`);
       }
