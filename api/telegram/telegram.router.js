@@ -32,6 +32,16 @@ router.post('/telegram/aprovacao', async (req, res) => {
   }
 });
 
+// a gowd reenvia se demorar, entao guarda os ultimos avisos pra nao repetir
+const vistos = new Set();
+function repetido(corpo) {
+  const h = crypto.createHash('sha256').update(corpo || '').digest('hex');
+  if (vistos.has(h)) return true;
+  vistos.add(h);
+  if (vistos.size > 1000) vistos.delete(vistos.values().next().value);
+  return false;
+}
+
 // Postbacks da GOWD (Pix recebido/enviado). Assinatura: X-Signature-SHA256 = sha256=<hmac hex do corpo>
 router.post('/webhooks/gowd', async (req, res) => {
   const secret = process.env.GOWD_WEBHOOK_SECRET;
@@ -49,8 +59,9 @@ router.post('/webhooks/gowd', async (req, res) => {
 
   const p = req.body || {};
   console.log(`🏦 GOWD event=${p.event || p.type} status=${p.status}`);
-  await telegram.notifyGowdEvent(p);
-  res.json({ returnCode: 'SUCCESS' });
+  res.json({ returnCode: 'SUCCESS' }); // responde logo, os comprovantes demoram
+  if (repetido(req.rawBody)) return;
+  telegram.notifyGowdEvent(p).catch((err) => console.error('⚠️ Aviso da GOWD:', err.message));
 });
 
 module.exports = router;

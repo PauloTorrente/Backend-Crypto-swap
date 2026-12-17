@@ -112,4 +112,4 @@ async function pixAskBob(ctx, s) {
   return ask(ctx, '💱 E quantos <b>BOB</b> o cliente vai mandar?', [...semCambio, cancelRow(s)]);
 }
 
-module.exports = { startPix, pixSearch, pixAskKey, pixSetKey, pixAskBob };
+module.exports = { startPix, pixSearch, pixAskKey, pixSetKey, pixAskBob, checkLimits };

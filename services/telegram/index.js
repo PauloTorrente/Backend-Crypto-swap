@@ -4,6 +4,10 @@ const pix = require('./pix');
 const flow = require('./flow');
 const commands = require('./commands');
 const nota = require('./nota');
+const cobro = require('./cobro');
+const taxa = require('./taxa');
+const zap = require('./zap');
+const comprovante = require('./comprovante');
 const { listUsers } = require('./usuarios');
 const noturno = require('./noturno');
 const { handleStart } = require('./access');
@@ -23,9 +27,12 @@ async function handleCallback(cb) {
   const isSubscriber = Boolean(s && s.aprovado); // pendente nao clica em nada
   if (data.startsWith('pix:')) return pix.handlePixCallback({ cb, isSubscriber, api, broadcast });
   if (data.startsWith('nt:')) return isSubscriber ? noturno.handleCallback(cb, nameOf(cb.from, chatId)) : null;
-  if (!data.startsWith('f:') && !data.startsWith('nf')) return;
+  if (!/^(f:|nf|qr:|tx:|zp:)/.test(data)) return;
   if (!isSubscriber) return api('answerCallbackQuery', { callback_query_id: cb.id, text: 'Sem permissão.' });
   const ctx = { chatId, name: nameOf(cb.from, chatId), api, sendTo, download: downloadFile };
+  if (data.startsWith('qr:')) return cobro.handleCallback(ctx, cb);
+  if (data.startsWith('tx:')) return taxa.handleCallback(ctx, cb);
+  if (data.startsWith('zp:')) return zap.handleCallback(ctx, cb);
   // nf:pedido = emitir nota do pix, nfx:nota = cancelar nota
   if (data.startsWith('nf')) {
     await api('answerCallbackQuery', { callback_query_id: cb.id });
@@ -84,8 +91,14 @@ async function handleUpdate(update) {
   if (text.startsWith('/kyc')) return flow.startKyc(ctx);
   if (/^\/usuarios\b/.test(text)) return listUsers(reply);
   if (/^\/noturno\b/.test(text)) return noturno.comando({ chatId, text, name, reply });
+  if (/^\/cobros\b/.test(text)) return cobro.listCobros(ctx);
+  if (/^\/cobrar\b/.test(text)) return cobro.comando(ctx, text);
+  if (/^\/extrato\b/.test(text)) return require('./movimentos').comando(ctx);
+  if (/^\/taxa\b/.test(text)) return taxa.comando(ctx);
+  if (/^\/anuncios\b/.test(text)) return taxa.anuncios(ctx);
   if (/^\/notas\b/.test(text)) return nota.listNotas(ctx);
   if (/^\/nota\b/.test(text)) return nota.pickPix(ctx);
+  if (/^\/comprovante\b/.test(text)) return comprovante.comando(ctx);
   if (hasFile) return reply('📎 Para cadastrar um documento, use /kyc.');
   // /pix sozinho abre o passo a passo, com chave e valor vai direto
   if (/^\/pix(@\S+)?$/.test(text)) return flow.startPix(ctx);
@@ -94,7 +107,8 @@ async function handleUpdate(update) {
   }
   const cmd = commands[text.split(/[\s@]/)[0].toLowerCase()];
   if (cmd) return cmd({ chatId, text, sub, reply });
-  return reply('Comandos: /pix · /kyc · /nota · /notas · /hoje · /noturno · /usuarios · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
+  if (await taxa.conversao(ctx, text)) return; // "15 reais" ou "100 bob"
+  return reply('Comandos: /pix · /cobrar · /cobros · /extrato · /kyc · /nota · /notas · /comprovante · /hoje · /noturno · /usuarios · /taxa · /anuncios · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
 }
 
 module.exports = {

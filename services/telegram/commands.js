@@ -6,6 +6,7 @@ const exchange = require('../../api/exchange/exchange.service');
 const cambios = require('../../api/cambios/cambios.service');
 const { Subscriber } = require('./bot');
 const daily = require('./daily');
+const taxa = require('./taxa/estado');
 
 const SEM_COTACAO = '❌ Não consegui buscar as cotações agora. Tente de novo em instantes.';
 
@@ -61,8 +62,9 @@ async function cambio({ text, reply }) {
       else amount = pix.parseAmount(arg);
     }
     const [base, usdt] = await Promise.all([exchange.getPairRates(), exchange.getUsdtPrices()]);
+    const uso = margin === null ? await taxa.emUso() : null;
     const pairs = margin === null
-      ? base
+      ? { ...base, ...(uso && { BOB_BRL: uso.BOB_BRL, BRL_BOB: uso.BRL_BOB, manual: true }) }
       : { ...base, margin, BOB_BRL: base.bob_per_brl + margin, BRL_BOB: base.bob_per_brl - margin };
     return reply(fmt.cambio(pairs, usdt, amount, base.margin));
   } catch (err) {

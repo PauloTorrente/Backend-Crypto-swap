@@ -8,6 +8,9 @@ const exchangeService = require('./api/exchange/exchange.service');
 const telegram = require('./services/telegram'); // define a tabela telegram_subscribers antes do sync
 const PORT = process.env.PORT || 3000;
 
+// erro solto numa tarefa do bot nao derruba o servidor, so vai pro log
+process.on('unhandledRejection', (err) => console.error('🔴 Erro não tratado:', err));
+
 // ✅ Libera requisições de qualquer origem (útil para desenvolvimento local)
 app.use(cors({ exposedHeaders: ['Content-Disposition', 'X-Conciliacion-Resumen'] })); // nome do arquivo e resumo da conciliação para o front
 
@@ -71,7 +74,7 @@ async function start() {
   app.listen(PORT, () => {
     console.log(`🚀 Servidor rodando em http://localhost:${PORT}`);
     logPairRates();
-    telegram.setup();
+    telegram.setup().catch(err => console.error('🔴 Telegram não iniciou:', err.message));
     setInterval(logPairRates, RATES_LOG_INTERVAL_MS);
   });
 }

@@ -118,15 +118,16 @@ async function createPixPayout({ code, key, keyType, qrcodeData, amount, descrip
     webhookUrl: `${base.replace(/\/$/, '')}/api/webhooks/gowd`,
     bank: { pix: qrcodeData ? { qrcodeData } : { type: keyType, key } },
   };
-  const r = await request('PUT', '/order/v3/payout/brazil', {
-    body,
-    token: await getToken(SCOPES[0]), // escopo Order
-    headers: { 'idempotency-key': code },
+  const token = await getToken(SCOPES[0]); // escopo Order
+  const r = await request('PUT', '/order/v3/payout/brazil', { body, token, headers: { 'idempotency-key': code } }).catch((err) => {
+    err.incerto = !['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED'].includes(err.code); // caiu no meio: o pix pode ter saido
+    throw err;
   });
   if (r.status !== 200 && r.status !== 201) {
     const detail = Array.isArray(r.json) ? r.json.join('; ') : (r.json && (r.json.message || r.json.error)) || r.raw;
     const err = new Error(`GOWD HTTP ${r.status}: ${String(detail).slice(0, 300)}`);
     err.status = r.status;
+    err.incerto = r.status >= 500 || [408, 409].includes(r.status);
     throw err;
   }
   return r.json || {};

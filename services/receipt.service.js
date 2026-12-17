@@ -1,7 +1,6 @@
 // comprovante do pix enviado em png, com a cara do site
 const fs = require('fs');
 const path = require('path');
-const { Resvg } = require('@resvg/resvg-js');
 const { C, W, PAD, esc, money, dateTime, wrap, sectionsFrom } = require('./receipt.layout');
 
 const ASSETS = path.join(__dirname, '..', 'assets');
@@ -110,13 +109,16 @@ function buildSvg(p) {
 </svg>`;
 }
 
-// Retorna o PNG (Buffer) do comprovante de um Pix enviado
-function pixSentReceipt(payload) {
-  const svg = buildSvg(payload);
+// transforma um svg em png (Buffer) com as fontes Inter
+function renderPng(svg) {
+  const { Resvg } = require('@resvg/resvg-js'); // aqui dentro: se faltar no servidor so o comprovante falha, o bot sobe
   const resvg = new Resvg(svg, {
     font: { fontFiles: FONT_FILES, loadSystemFonts: false, defaultFontFamily: 'Inter' },
   });
   return resvg.render().asPng();
 }
 
-module.exports = { pixSentReceipt };
+// Retorna o PNG (Buffer) do comprovante de um Pix enviado
+const pixSentReceipt = (payload) => renderPng(buildSvg(payload));
+
+module.exports = { pixSentReceipt, renderPng, logo };
