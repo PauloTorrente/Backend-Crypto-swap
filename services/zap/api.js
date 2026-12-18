@@ -1,5 +1,4 @@
-// manda mensagem pela api oficial do whatsapp
-// env: WHATSAPP_TOKEN, WHATSAPP_PHONE_ID, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, WHATSAPP_LIBERADOS
+// api oficial do whatsapp; env WHATSAPP_TOKEN, _PHONE_ID, _APP_SECRET, _VERIFY_TOKEN, _LIBERADOS
 const RAIZ = () => `https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION || 'v23.0'}`;
 const BASE = () => `${RAIZ()}/${process.env.WHATSAPP_PHONE_ID}`;
 

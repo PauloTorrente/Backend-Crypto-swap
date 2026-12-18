@@ -1,6 +1,4 @@
-// Grava cotações diárias na tabela cotacoes_manuais (usadas pela conciliação nos dias sem histórico próprio).
-//   node scripts/importar-cotacoes-manuais.js dados/2026-06/cotacoes_diarias_2026-06.json "nota"
-// JSON: { "2026-06-01": { "BRL": 5.04, "BOB": 9.93 }, ... }
+// grava cotacoes manuais: node scripts/importar-cotacoes-manuais.js arquivo.json "nota" (json { "2026-06-01": { "BRL": 5.04, "BOB": 9.93 } })
 const fs = require('fs');
 const prices = require('../api/conciliacion/conciliacion.prices');
 const CotacaoManual = require('../api/conciliacion/cotacao-manual.model');

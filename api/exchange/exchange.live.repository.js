@@ -1,13 +1,4 @@
-// Busca cotações do USDT na Binance e na Bybit e devolve objetos no mesmo formato da tabela
-// exchange_rates. Somente leitura: o que vai para o banco é gravado pelo ExchangeService.
-//
-// buy_rate  = quanto o cliente paga para comprar 1 USDT (ask)
-// sell_rate = quanto o cliente recebe ao vender 1 USDT (bid)
-// Cada taxa é a média entre as corretoras que responderem.
-//
-// BRL: anúncios P2P que aceitam valor grande; se nenhuma corretora tiver, volta pro livro spot
-// BOB: não existe par spot, então usa anúncios P2P (Binance e Bybit) que aceitam valor grande
-
+// cotacao do USDT na Binance e Bybit (buy = ask, sell = bid, media das corretoras), BRL cai pro spot se o P2P falhar
 const CACHE_MS = 30 * 1000;
 const TIMEOUT_MS = 8000;
 
@@ -71,8 +62,7 @@ class LiveExchangeRepository {
     this.detalhes = {}; // anuncios usados em cada moeda, pro relatorio do bot
   }
 
-  // Guarda a promise (não o resultado) para que chamadas simultâneas compartilhem a mesma busca.
-  // cachedAt marca o início da busca, então o cache expira exatamente CACHE_MS depois.
+  // guarda a promise, assim chamadas juntas dividem a mesma busca
   fetchRows() {
     if (this.cache && Date.now() - this.cachedAt < CACHE_MS) return this.cache;
 
@@ -112,7 +102,7 @@ class LiveExchangeRepository {
         platform_fee: 0.01,
         spread: 0,
         last_updated: now,
-        // Preço de cada corretora (o que aparece nas linhas 💱); não é coluna de exchange_rates
+        // preco de cada corretora, nao e coluna de exchange_rates
         sources: q.sources.map(({ exchange, buy, sell }) => ({ exchange, buy, sell }))
       };
     }));
@@ -132,19 +122,6 @@ class LiveExchangeRepository {
     const rows = await this.getAllRates();
     return rows.find(r => r.currency_code === currencyCode.toUpperCase()) || null;
   }
-
-  async getBaseCurrency() {
-    const rows = await this.getAllRates();
-    return rows.find(r => r.rate_type === 'base') || null;
-  }
-
-  readOnly() {
-    throw new Error('As taxas vêm da Binance/Bybit e não podem ser editadas manualmente');
-  }
-
-  updateRate() { this.readOnly(); }
-  createCurrency() { this.readOnly(); }
-  deleteCurrency() { this.readOnly(); }
 }
 
 module.exports = LiveExchangeRepository;

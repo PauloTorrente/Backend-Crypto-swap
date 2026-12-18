@@ -1,6 +1,4 @@
-// Cotações que vêm do banco de dados para a conciliação:
-//   - histórico gravado a cada 30 s (o mesmo do .txt de /historico)
-//   - cotações manuais por dia (tabela cotacoes_manuais), usadas só nos dias sem cotação própria
+// cotacoes do banco pra conciliacao: historico de 30 s e as manuais por dia (cotacoes_manuais)
 const { Op } = require('sequelize');
 const CotacaoManual = require('./cotacao-manual.model');
 const exchangeService = require('../exchange/exchange.service');
@@ -39,9 +37,7 @@ async function manualPrices(bank) {
   return prices;
 }
 
-// Tudo o que a conciliação precisa do banco. O histórico só é buscado se não veio um .txt.
-// Com o banco fora do ar, falha em vez de seguir sem as cotações manuais (o lucro mudaria sem aviso).
-// O período vem dos extratos e das ordens P2P (dá para validar só as ordens contra o mercado).
+// com o banco fora falha em vez de seguir sem as manuais, senao o lucro mudaria sem aviso
 async function loadDbPrices(parsed) {
   const dated = [...parsed.bank, ...(parsed.p2p || [])];
   try {

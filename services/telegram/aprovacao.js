@@ -1,5 +1,4 @@
-// aprovacao de acesso ao bot: so o PC do administrador aprova
-// o PC assina o pedido com a chave privada dele, aqui so tem a chave publica (TELEGRAM_APPROVAL_PUBKEY)
+// aprovacao de acesso ao bot: o PC do admin assina, aqui so tem a chave publica (TELEGRAM_APPROVAL_PUBKEY)
 const crypto = require('crypto');
 const fmt = require('./format');
 const { Subscriber, ensureSubscribers, sendTo, broadcast } = require('./bot');
@@ -25,11 +24,12 @@ function confere(body) {
   const ts = Number(body.ts);
   if (!Number.isFinite(ts) || Math.abs(Date.now() - ts) > MAX_AGE_MS) return 'pedido vencido (confira o relógio do PC)';
   const sig = Buffer.from(String(body.assinatura || ''), 'base64');
-  if (usadas.has(body.assinatura)) return 'pedido repetido';
+  const chave = sig.toString('base64'); // normaliza, senao a mesma assinatura escrita diferente passaria de novo
+  if (usadas.has(chave)) return 'pedido repetido';
   let ok = false;
   try { ok = crypto.verify(null, Buffer.from(mensagem(body)), key, sig); } catch { ok = false; }
   if (!ok) return 'assinatura inválida';
-  usadas.set(body.assinatura, Date.now());
+  usadas.set(chave, Date.now());
   for (const [s, t] of usadas) if (Date.now() - t > MAX_AGE_MS) usadas.delete(s);
   return null;
 }

@@ -1,11 +1,4 @@
-// Roda a conciliação sem subir o servidor. Aceita vários arquivos de uma vez:
-// extratos crus (Banco Económico .xlsx, PicPay .csv, Fiducia .xlsx, GOWD Payins/Payouts .xlsx), ordens P2P (Bybit .xls, Binance .xlsx), cotações (.txt de /historico) e o "Relatorio de lucro".
-//   node scripts/conciliar.js extrato1.xlsx picpay.csv cotacoes.txt "Relatorio.xlsx"  → resumo + tabela
-//   ... --xlsx saida.xlsx   grava a planilha preenchida (extratos + Cambios com fórmulas + P2P + Pendientes)
-//   ... --tsv               linhas para colar na aba Cambios
-//   ... --json              resultado completo
-//   ... --todos             ignora o que as abas Cambios/P2P/GASTOS já ligam
-//   ... --desde 2026-10-01 --hasta 2026-10-04   só esses dias
+// conciliacao sem subir o servidor: node scripts/conciliar.js <arquivos...> [--xlsx saida.xlsx | --tsv | --json] [--todos] [--desde/--hasta AAAA-MM-DD]
 const fs = require('fs');
 const path = require('path');
 const { parseFiles } = require('../api/conciliacion/conciliacion.sources');

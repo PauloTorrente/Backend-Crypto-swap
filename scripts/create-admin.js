@@ -1,5 +1,4 @@
-// Cria um usuário admin (ou promove um existente) e define a senha.
-// Uso: node scripts/create-admin.js email@exemplo.com "senha"
+// cria ou promove um admin: node scripts/create-admin.js email@exemplo.com "senha"
 require('dotenv').config();
 const sequelize = require('../config/database');
 const User = require('../api/users/users.model');

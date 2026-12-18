@@ -1,6 +1,4 @@
-// Envia registros para a planilha do Google Drive através de um Apps Script publicado como
-// aplicativo da web (ver scripts/google-sheets/Cambios.gs).
-// Configuração no .env: SHEETS_WEBHOOK_URL e SHEETS_WEBHOOK_SECRET.
+// manda os registros pra planilha do Drive via Apps Script (scripts/google-sheets/Cambios.gs)
 
 const TIMEOUT_MS = 20000;
 

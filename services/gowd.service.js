@@ -1,11 +1,4 @@
-// Cliente da API da GOWD (mTLS + token). Usado pelo /saldo do bot do Telegram.
-//
-// .env:
-//   GOWD_ENV            prd (padrão) ou hml
-//   GOWD_CLIENT_ID      clientId da aplicação
-//   GOWD_CLIENT_SECRET  secret da aplicação
-//   GOWD_PFX_BASE64     certificado mTLS (.pfx) em base64 (campo "Arquivo PFX (base64)" da GOWD)
-//   GOWD_PFX_PASSWORD   senha do PFX
+// cliente da GOWD (mTLS + token); env GOWD_ENV, GOWD_CLIENT_ID, GOWD_CLIENT_SECRET, GOWD_PFX_BASE64, GOWD_PFX_PASSWORD
 const https = require('https');
 
 const ENV = (process.env.GOWD_ENV || 'prd').toLowerCase() === 'hml' ? 'hml' : 'prd';
@@ -77,8 +70,7 @@ async function getToken(scope) {
   return r.json.token;
 }
 
-// GET autenticado. A doc não deixa claro se o saldo usa o escopo Order ou Account:
-// tenta Order e, se for negado, tenta Account.
+// GET autenticado: a doc nao diz se saldo e escopo Order ou Account, entao tenta os dois
 async function authGet(path) {
   let last;
   for (const scope of SCOPES) {
@@ -102,9 +94,7 @@ async function getBalances() {
   return out;
 }
 
-// Envia um Pix por chave (PUT /order/v3/payout/brazil). A GOWD resolve o dono da chave no DICT.
-// `code` é o nosso id do pedido e também vai como idempotency-key: repetir a chamada não duplica o Pix.
-// keyType: CPF | CNPJ | EMAIL | PHONE | RANDOM, ou qrcodeData (Pix copia e cola). amount: número em reais.
+// Pix por chave ou copia e cola; code vai como idempotency-key, repetir nao duplica
 async function createPixPayout({ code, key, keyType, qrcodeData, amount, description }) {
   if (!configured()) throw new Error('GOWD não configurada');
   // pix de producao so sai do servidor (o render poe RENDER=true), nunca de notebook

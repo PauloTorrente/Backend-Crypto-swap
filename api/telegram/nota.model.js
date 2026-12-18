@@ -1,5 +1,4 @@
-// notas fiscais (nfs-e) emitidas pelo bot, uma por pix
-// status: processando -> autorizado | erro ; autorizado -> cancelado
+// nfs-e emitidas pelo bot, uma por pix; status processando -> autorizado | erro, autorizado -> cancelado
 module.exports = (sequelize, DataTypes) =>
   sequelize.define(
     'TelegramNota',

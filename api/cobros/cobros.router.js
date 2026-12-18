@@ -1,20 +1,14 @@
-const crypto = require('crypto');
 const express = require('express');
 const store = require('../../services/telegram/cobro/store');
+const { iguais } = require('../../services/seguro');
 
 const router = express.Router();
-
-const safeEqual = (a, b) => {
-  const x = Buffer.from(String(a || ''));
-  const y = Buffer.from(String(b || ''));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-};
 
 // aviso de pagamento do banco. BANECO_WEBHOOK_AUTH = header Authorization inteiro (ex: Bearer abc)
 router.post('/notifyPaymentQR', async (req, res) => {
   const auth = process.env.BANECO_WEBHOOK_AUTH;
   if (!auth) return res.status(503).json({ responseCode: 1, message: 'Servicio no configurado' });
-  if (!safeEqual(req.get('Authorization'), auth)) {
+  if (!iguais(req.get('Authorization'), auth)) {
     console.warn('⚠️ Webhook Baneco com autorização inválida');
     return res.status(401).json({ responseCode: 1, message: 'No autorizado' });
   }

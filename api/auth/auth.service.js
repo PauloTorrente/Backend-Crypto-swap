@@ -1,35 +1,20 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const User = require('../users/users.model');
+const { jwtSecret } = require('../../middlewares/auth.middleware');
 
-const secret = process.env.JWT_SECRET || 'your_jwt_secret';
+// hash qualquer pra comparar quando o email nao existe, assim o tempo de resposta nao entrega quem tem conta
+const HASH_FALSO = bcrypt.hashSync('nao-existe', 10);
 
-const authenticateUser = async (email, password) => {
-  try {
-    const user = await User.findOne({ where: { email } });
-    if (!user) {
-      console.warn('⚠️ Autenticação falhou: usuário não encontrado');
-      return null;
-    }
+async function authenticateUser(email, password) {
+  const secret = jwtSecret();
+  if (!secret) throw new Error('JWT_SECRET ausente ou curto');
 
-    const isPasswordValid = await user.comparePassword(password);
-    if (!isPasswordValid) {
-      console.warn('⚠️ Autenticação falhou: senha inválida');
-      return null;
-    }
+  const user = await User.findOne({ where: { email } });
+  const ok = await bcrypt.compare(password, user ? user.password : HASH_FALSO);
+  if (!user || !ok) return null;
 
-    console.info('🔐 Usuário autenticado com sucesso');
-    return jwt.sign(
-      { id: user.id, role: user.role },
-      secret,
-      { expiresIn: '4h' }
-    );
-  } catch (error) {
-    console.error('❌ Erro durante o processo de autenticação');
-    throw error;
-  }
-};
+  return jwt.sign({ id: user.id, role: user.role }, secret, { expiresIn: '4h', algorithm: 'HS256' });
+}
 
-module.exports = {
-  authenticateUser
-};
+module.exports = { authenticateUser };

@@ -1,5 +1,5 @@
 // tabela das notas + achar o valor da nota a partir do pix/cambio
-const { DataTypes } = require('sequelize');
+const { DataTypes, Op } = require('sequelize');
 const sequelize = require('../../../config/database');
 const Nota = require('../../../api/telegram/nota.model')(sequelize, DataTypes);
 const Cambio = require('../../../api/cambios/cambios.model');
@@ -24,6 +24,12 @@ async function nextNumero() {
 const activeFor = (orderId) =>
   Nota.findOne({ where: { pix_order_id: orderId, ambiente: nfse.AMBIENTE, status: ['processando', 'autorizado'] } });
 
+// nota avulsa repetida: mesmo tomador e valor nas ultimas 24h
+const avulsaIgual = (d) => Nota.findOne({ where: {
+  ambiente: nfse.AMBIENTE, pix_order_id: null, tomador_doc: d.doc, valor: d.valor,
+  status: ['processando', 'autorizado'], createdAt: { [Op.gte]: new Date(Date.now() - 86400000) },
+} });
+
 // valor da nota: lucro do cambio ou o total do pix, conforme NFSE_BASE
 async function valorFor(order) {
   if (nfse.base() === 'total') return { valor: Number(order.amount), cambio: null };
@@ -35,4 +41,4 @@ async function valorFor(order) {
   return { valor: lucro > 0 ? lucro : null, cambio: r };
 }
 
-module.exports = { Nota, PixOrder, ensureTable, nextNumero, activeFor, valorFor };
+module.exports = { Nota, PixOrder, ensureTable, nextNumero, activeFor, avulsaIgual, valorFor };

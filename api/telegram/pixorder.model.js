@@ -1,5 +1,4 @@
-// Pedidos de Pix feitos pelo bot do Telegram (auditoria + controle de limite diário)
-// status: AWAITING (esperando confirmação) -> SENDING -> SENT | FAILED ; ou CANCELED / EXPIRED
+// pix pedidos pelo bot (auditoria + limite diario); AWAITING -> SENDING -> SENT | FAILED, ou CANCELED / EXPIRED
 module.exports = (sequelize, DataTypes) =>
   sequelize.define(
     'TelegramPixOrder',

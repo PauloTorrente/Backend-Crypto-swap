@@ -25,6 +25,16 @@ function extra() {
   try { return JSON.parse(env('NFSE_EXTRA_JSON')); } catch { throw new Error('NFSE_EXTRA_JSON não é um JSON válido'); }
 }
 
+// total aproximado de tributos (obrigatorio): % do simples se tiver, senao opta por nao informar
+const totalTributos = () => (env('NFSE_PERCENTUAL_SN')
+  ? { percentual_total_tributos_simples_nacional: Number(env('NFSE_PERCENTUAL_SN').replace(',', '.')) }
+  : { indicador_total_tributacao: 0 });
+
+// grupo ibs/cbs so vai se NFSE_IBSCBS=1; incompleto a sefin recusa, e pro simples em 2026 e opcional
+const reforma = (doc) => (env('NFSE_IBSCBS') === '1'
+  ? { finalidade_emissao: 0, consumidor_final: doc.length === 11 ? 1 : 0, indicador_destinatario: 0 }
+  : {});
+
 // data/hora de campo grande no formato que a focus pede (2026-12-05T14:30:00-0400)
 function localStamp(at = new Date()) {
   const l = new Date(at.getTime() - 4 * 3600000).toISOString().slice(0, 19);
@@ -46,7 +56,6 @@ function buildDps({ numero, doc, nome, email, valor, texto }) {
     serie_dps: Number(env('NFSE_SERIE') || 1),
     numero_dps: numero,
     emitente_dps: 1,
-    finalidade_emissao: 0,
     codigo_municipio_emissora: env('NFSE_MUNICIPIO'),
     cnpj_prestador: digits(env('NFSE_CNPJ')),
     ...(env('NFSE_INSCRICAO_MUNICIPAL') && { inscricao_municipal_prestador: env('NFSE_INSCRICAO_MUNICIPAL') }),
@@ -56,8 +65,6 @@ function buildDps({ numero, doc, nome, email, valor, texto }) {
     ...tomador,
     razao_social_tomador: nome.slice(0, 150),
     ...(email && { email_tomador: email }),
-    consumidor_final: doc.length === 11 ? 1 : 0,
-    indicador_destinatario: 0,
     codigo_municipio_prestacao: env('NFSE_MUNICIPIO'),
     codigo_tributacao_nacional_iss: env('NFSE_CODIGO_SERVICO'),
     ...(env('NFSE_CODIGO_MUNICIPAL') && { codigo_tributacao_municipal_iss: env('NFSE_CODIGO_MUNICIPAL') }),
@@ -67,8 +74,9 @@ function buildDps({ numero, doc, nome, email, valor, texto }) {
     tributacao_iss: Number(env('NFSE_TRIBUTACAO_ISS') || 1),
     tipo_retencao_iss: 1,
     ...(env('NFSE_ALIQUOTA') && { percentual_aliquota_relativa_municipio: Number(env('NFSE_ALIQUOTA').replace(',', '.')) }),
+    ...totalTributos(),
   };
-  return { ...dps, ...extra() };
+  return { ...dps, ...reforma(doc), ...extra() };
 }
 
 module.exports = { AMBIENTE, REQUIRED, missing, configured, base, descricao, buildDps, localStamp, digits };

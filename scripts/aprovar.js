@@ -1,8 +1,4 @@
-// aprova ou remove quem usa o bot. So funciona no PC que tem a chave (~/.donjuan-bot)
-//   npm run aprovar                          -> lista e pergunta de cada pendente
-//   npm run aprovar -- chave                 -> cria a chave deste PC (uma vez so)
-//   npm run aprovar -- somente @a @b         -> deixa SO essas contas, remove o resto
-//   npm run aprovar -- remover @a            -> tira uma conta
+// aprova/remove quem usa o bot, so no PC com a chave: npm run aprovar [-- chave | -- somente @a @b | -- remover @a]
 const { KEY_FILE, pergunta, fechar, gerarChave, abrirChave, assinar } = require('./aprovar.chave');
 
 const URL = (process.env.BOT_URL || 'https://backend-crypto-swap.onrender.com').replace(/\/$/, '');
