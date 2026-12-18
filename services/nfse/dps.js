@@ -48,8 +48,10 @@ function descricao(d) {
   return env('NFSE_DESCRICAO').replace(/\{(\w+)\}/g, (m, k) => (k in fill ? fill[k] : m)).slice(0, 1000);
 }
 
-function buildDps({ numero, doc, nome, email, valor, texto }) {
+// competencia = dia do servico (pix), pode ser antes da emissao
+function buildDps({ numero, doc, nome, email, valor, texto, competencia }) {
   const t = localStamp();
+  if (competencia) t.competencia = localStamp(new Date(competencia)).competencia;
   const tomador = doc.length === 14 ? { cnpj_tomador: doc } : { cpf_tomador: doc };
   const dps = {
     data_emissao: t.emissao,

@@ -21,7 +21,7 @@ const COMMANDS = [
   { command: 'cambio', description: 'Cotação BOB/BRL (ex: /cambio 0.025 1000)' },
   { command: 'lucro', description: 'Simular lucro: /lucro 1000 BOB 470' },
   { command: 'hoje', description: 'Lucro dos câmbios de hoje' },
-  { command: 'nota', description: 'Emitir nota fiscal de um Pix' },
+  { command: 'nota', description: 'Emitir nota fiscal de um Pix (outro dia: /nota 05/12)' },
   { command: 'notas', description: 'Últimas notas fiscais emitidas' },
   { command: 'comprovante', description: 'Comprovante de uma ordem USDT da planilha' },
   { command: 'saldo', description: 'Saldo da conta GOWD' },

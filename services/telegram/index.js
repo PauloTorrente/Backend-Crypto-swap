@@ -97,7 +97,7 @@ async function handleUpdate(update) {
   if (/^\/taxa\b/.test(text)) return taxa.comando(ctx);
   if (/^\/anuncios\b/.test(text)) return taxa.anuncios(ctx);
   if (/^\/notas\b/.test(text)) return nota.listNotas(ctx);
-  if (/^\/nota\b/.test(text)) return nota.pickPix(ctx);
+  if (/^\/nota\b/.test(text)) return nota.pickPix(ctx, text);
   if (/^\/comprovante\b/.test(text)) return comprovante.comando(ctx);
   if (hasFile) return reply('📎 Para cadastrar um documento, use /kyc.');
   // /pix sozinho abre o passo a passo, com chave e valor vai direto
