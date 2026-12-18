@@ -60,7 +60,8 @@ function buildDps({ numero, doc, nome, email, valor, texto }) {
     cnpj_prestador: digits(env('NFSE_CNPJ')),
     ...(env('NFSE_INSCRICAO_MUNICIPAL') && { inscricao_municipal_prestador: env('NFSE_INSCRICAO_MUNICIPAL') }),
     codigo_opcao_simples_nacional: Number(env('NFSE_SIMPLES')),
-    ...(env('NFSE_REGIME_SIMPLES') && { regime_tributario_simples_nacional: Number(env('NFSE_REGIME_SIMPLES')) }),
+    // me/epp tem que dizer o regime de apuracao (E0166); 1 = federais e iss pelo simples
+    ...(env('NFSE_SIMPLES') === '3' && { regime_tributario_simples_nacional: Number(env('NFSE_REGIME_SIMPLES') || 1) }),
     regime_especial_tributacao: Number(env('NFSE_REGIME_ESPECIAL') || 0),
     ...tomador,
     razao_social_tomador: nome.slice(0, 150),
