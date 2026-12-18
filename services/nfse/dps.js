@@ -32,7 +32,7 @@ const totalTributos = () => (env('NFSE_PERCENTUAL_SN')
 
 // grupo ibs/cbs so vai se NFSE_IBSCBS=1; incompleto a sefin recusa, e pro simples em 2026 e opcional
 const reforma = (doc) => (env('NFSE_IBSCBS') === '1'
-  ? { finalidade_emissao: 0, consumidor_final: doc.length === 11 ? 1 : 0, indicador_destinatario: 0 }
+  ? { finalidade_emissao: 0, consumidor_final: doc.length === 11 ? 1 : 0 }
   : {});
 
 // data/hora de campo grande no formato que a focus pede (2026-12-05T14:30:00-0400)
@@ -69,6 +69,7 @@ function buildDps({ numero, doc, nome, email, valor, texto }) {
     codigo_tributacao_nacional_iss: env('NFSE_CODIGO_SERVICO'),
     ...(env('NFSE_CODIGO_MUNICIPAL') && { codigo_tributacao_municipal_iss: env('NFSE_CODIGO_MUNICIPAL') }),
     ...(env('NFSE_NBS') && { codigo_nbs: env('NFSE_NBS') }),
+    indicador_destinatario: 0, // destinatario = tomador; fica fora do grupo ibs/cbs e a sefin exige
     descricao_servico: texto,
     valor_servico: Math.round(valor * 100) / 100,
     tributacao_iss: Number(env('NFSE_TRIBUTACAO_ISS') || 1),
