@@ -30,20 +30,7 @@ function toTsv(cambios) {
     .join('\n');
 }
 
-// POST /api/conciliacion?todos=1&formato=json|tsv|xlsx&desde=2026-10-01&hasta=2026-10-04
-//   (multipart, campo "arquivos", vários arquivos)
-// Arquivos aceitos, em qualquer combinação:
-//   - extratos crus: Banco Económico (.xlsx), PicPay (.csv/.xlsx), Fiducia (.xlsx), GOWD Payins/Payouts (.xlsx)
-//   - ordens P2P: histórico da Bybit (.xls) e C2C da Binance (.xlsx) → aba "Validación P2P"
-//     (cada ordem contra o extrato e contra a cotação do mercado)
-//   - cotações (.txt de /historico); sem ele, usa o histórico gravado no banco
-//   Dias sem cotação própria usam a cotação manual da tabela cotacoes_manuais (ver /cotacoes abaixo)
-//   - o "Relatorio de lucro" (.xlsx): abas que não vieram cruas (FIDU, BYBIT, BNB) e o que já está ligado
-//   desde/hasta  → só esses dias (inclusive, AAAA-MM-DD)
-//   todos=1      → ignora o que as abas Cambios/P2P/GASTOS já ligam e sugere tudo de novo
-//   formato=xlsx → devolve a planilha preenchida (extratos + Cambios com fórmulas + P2P + Pendientes)
-//   formato=tsv  → só as linhas para colar na aba Cambios
-// Nada é gravado: os arquivos são lidos em memória e descartados.
+// POST multipart (campo arquivos): extratos, P2P, cotacoes e relatorio -> ?formato=json|tsv|xlsx&todos=1&desde=&hasta= (nada e gravado)
 router.post('/', upload.any(), async (req, res) => {
   // O multer entrega o nome em latin1; "Histórico" chegaria como "HistoÌrico"
   const files = (req.files || []).map(f => ({ name: Buffer.from(f.originalname, 'latin1').toString('utf8'), buffer: f.buffer }));
@@ -60,8 +47,7 @@ router.post('/', upload.any(), async (req, res) => {
     const parsed = await parseFiles(files, period);
     const { history, market, manualPrices } = await prices.loadDbPrices(parsed);
     Object.assign(parsed, { history, market });
-    // Sem nenhuma cotação para uma moeda, nenhum câmbio dela pode ser montado: avisa em vez de
-    // devolver tudo como pendente sem explicação
+    // moeda sem nenhuma cotacao nao monta cambio: avisa em vez de deixar tudo pendente sem explicacao
     const semCotacao = ['BRL', 'BOB'].filter(
       cur =>
         parsed.bank.some(t => t.currency === cur) &&
@@ -101,10 +87,7 @@ router.post('/', upload.any(), async (req, res) => {
   }
 });
 
-// Cotações manuais por dia (preço de 1 USDT). Só entram nos dias sem histórico nem ordens P2P.
-// GET    /api/conciliacion/cotacoes?desde=&hasta=
-// PUT    /api/conciliacion/cotacoes { fecha: 'AAAA-MM-DD', moneda: 'BRL' | 'BOB', precio, nota? }
-// DELETE /api/conciliacion/cotacoes/:fecha/:moneda
+// cotacao manual por dia (preco de 1 USDT), so vale nos dias sem historico nem P2P
 router.get('/cotacoes', async (req, res) => {
   try {
     res.json({ success: true, data: await prices.listManual(req.query) });

@@ -1,5 +1,4 @@
-// Chats do Telegram que mandaram /start com a senha certa
-// so usam o bot depois de aprovados no PC do administrador (aprovado = true)
+// chats que mandaram /start com a senha; so usam o bot depois de aprovados no PC do admin
 module.exports = (sequelize, DataTypes) =>
   sequelize.define(
     'TelegramSubscriber',

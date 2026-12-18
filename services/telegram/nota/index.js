@@ -27,11 +27,13 @@ async function pickPix(ctx) {
     order: [['createdAt', 'DESC']],
     limit: 15,
   });
-  if (!list.length) return ctx.sendTo(ctx.chatId, `✅ Todos os Pix dos últimos ${DAYS} dias já têm nota.`);
   const s = begin(ctx.chatId, 'nota', 'pick', { ids: list.map((o) => o.id) });
+  const avulsa = [btn(s, '📝 Nota avulsa (Pix fora da GOWD)', 'avulsa')];
+  if (!list.length) return ask(ctx, `✅ Todos os Pix dos últimos ${DAYS} dias já têm nota.`, [avulsa, cancelRow(s)]);
   const label = (o) => `${when(o.createdAt)} · ${fmt.money(o.amount)} · ${o.client_name || o.receiver_name || o.pix_key}`;
   return ask(ctx, `🧾 <b>Emitir nota de qual Pix?</b> (últimos ${DAYS} dias, sem nota)`, [
     ...list.map((o, i) => [btn(s, label(o).slice(0, 60), 'pick', i)]),
+    avulsa,
     cancelRow(s),
   ]);
 }

@@ -51,8 +51,7 @@ async function kycPhoto(ctx, s, msg, caption = '') {
   return ask(ctx, 'Já tenho as fotos. Use os botões acima, ou /cancelar.');
 }
 
-// texto digitado no lugar da foto: na frente vai direto, no verso junta com a foto
-// texto antes da foto: guarda e continua pedindo a frente, que e obrigatoria
+// texto no lugar da foto: na frente vai direto, no verso junta; antes da foto guarda e segue pedindo a frente
 async function kycTyped(ctx, s, text) {
   s.data.typed = [s.data.typed, text].filter(Boolean).join('\n');
   if (s.step === 'back') return kycRead(ctx, s);

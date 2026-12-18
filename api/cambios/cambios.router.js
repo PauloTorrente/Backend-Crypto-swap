@@ -8,6 +8,9 @@ const fail = (res, status, message, error) => {
   res.status(status).json({ success: false, message, ...(error && { error: error.message }) });
 };
 
+// id tem que ser numero, senao o postgres reclama e o erro vazaria pro cliente
+router.param('id', (req, res, next, id) => (/^\d{1,10}$/.test(id) ? next() : fail(res, 404, 'Cambio not found')));
+
 // GET /api/cambios?limit=50
 router.get('/', async (req, res) => {
   try {

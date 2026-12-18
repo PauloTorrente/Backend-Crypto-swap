@@ -2,16 +2,11 @@ const crypto = require('crypto');
 const express = require('express');
 const router = express.Router();
 const telegram = require('../../services/telegram');
-
-const safeEqual = (a, b) => {
-  const x = Buffer.from(String(a || ''));
-  const y = Buffer.from(String(b || ''));
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-};
+const { iguais, hmacSha256 } = require('../../services/seguro');
 
 // Comandos do Telegram (/start, /status, /stop). O Telegram manda o segredo neste header.
 router.post('/telegram/webhook', async (req, res) => {
-  if (!safeEqual(req.get('X-Telegram-Bot-Api-Secret-Token'), telegram.WEBHOOK_SECRET)) {
+  if (!iguais(req.get('X-Telegram-Bot-Api-Secret-Token'), telegram.WEBHOOK_SECRET)) {
     return res.sendStatus(401);
   }
   // responde logo senao o telegram reenvia, a IA/kyc demoram
@@ -50,9 +45,9 @@ router.post('/webhooks/gowd', async (req, res) => {
     return res.sendStatus(503);
   }
   const received = String(req.get('X-Signature-SHA256') || '').replace(/^sha256=/, '').trim();
-  const hmac = crypto.createHmac('sha256', secret).update(req.rawBody || '').digest();
+  const hmac = hmacSha256(secret, req.rawBody);
   // a doc diz hex; aceita base64 também por garantia
-  if (!safeEqual(received.toLowerCase(), hmac.toString('hex')) && !safeEqual(received, hmac.toString('base64'))) {
+  if (!iguais(received.toLowerCase(), hmac.toString('hex')) && !iguais(received, hmac.toString('base64'))) {
     console.warn('⚠️ Webhook GOWD com assinatura inválida');
     return res.sendStatus(401);
   }

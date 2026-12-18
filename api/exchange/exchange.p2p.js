@@ -1,5 +1,4 @@
-// cotacao do p2p (binance e bybit) so com anuncios que aceitam valor grande
-// regra: o minimo do anuncio tem que ser baixo e o maximo alto, cada moeda com o seu limite
+// cotacao P2P (binance e bybit) so com anuncio de minimo baixo e maximo alto, cada moeda com seu limite
 const PAGES = 10; // vai ate a pagina 10 se precisar
 const PER_PAGE = 20;
 const TOP = 10; // mediana dos 10 melhores que passam no filtro
@@ -61,8 +60,7 @@ const PAGE = {
   }
 };
 
-// preco do usdt em real na binance, so pra conferir os anuncios (guardado 20s)
-// o segundo endereco e o publico da propria binance, pra quando o primeiro bloquear o pais do servidor
+// preco do usdt em real na binance pra conferir os anuncios (cache 20s), o 2o endereco e pra quando bloquear o pais
 const SPOT = ['https://api.binance.com', 'https://data-api.binance.vision'];
 const SPOT_VELHO_MS = 6 * 3600000; // se cair, aceita o ultimo preco bom de ate 6h
 let spot = { at: 0, p: null };

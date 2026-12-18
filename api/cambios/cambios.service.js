@@ -5,12 +5,7 @@ const sheets = require('../../services/sheets.service');
 const CURRENCIES = ['BOB', 'BRL'];
 const other = currency => (currency === 'BOB' ? 'BRL' : 'BOB');
 
-// Mesmo cálculo da aba "Cambios" da planilha (colunas O–R), mais o lucro em BRL:
-//   Recebido em USDT  = monto recibido ÷ preço USDT da moeda recebida
-//   Entregado em USDT = monto entregado ÷ preço USDT da moeda entregada
-//   Utilidad USDT     = recebido − entregado
-//   Lucro BRL         = utilidad USDT × preço do USDT em BRL
-//   Margen %          = utilidad ÷ recebido
+// mesma conta da aba Cambios (colunas O-R): recebido e entregado em USDT, utilidad, margem e lucro em BRL
 function withProfit(record) {
   const r = record.toJSON ? record.toJSON() : record;
   const amountReceived = parseFloat(r.amount_received);
@@ -72,8 +67,19 @@ async function syncToSheet(record) {
   return record;
 }
 
+const MAX_NOME = 120;
+const MAX_NOTA = 2000;
+
+function texto(value, field, max) {
+  const t = String(value ?? '').trim();
+  if (t.length > max) throw new Error(`"${field}" passa de ${max} caracteres`);
+  return t;
+}
+
+// aceita 1234.56, 1234,56 e 1.234,56 (ponto de milhar)
 function parsePositive(value, field) {
-  const n = parseFloat(String(value).replace(',', '.'));
+  const t = String(value).trim();
+  const n = typeof value === 'number' ? value : Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
   if (!Number.isFinite(n) || n <= 0) throw new Error(`"${field}" deve ser um número maior que zero`);
   return Math.round(n * 100) / 100;
 }
@@ -84,7 +90,7 @@ async function list(limit = 50) {
 }
 
 async function create({ client, currency_received, amount_received, amount_delivered, note }) {
-  const name = String(client || '').trim();
+  const name = texto(client, 'client', MAX_NOME);
   if (!name) throw new Error('"client" é obrigatório');
   if (!CURRENCIES.includes(currency_received)) throw new Error('"currency_received" deve ser BOB ou BRL');
   const received = parsePositive(amount_received, 'amount_received');
@@ -106,7 +112,7 @@ async function create({ client, currency_received, amount_received, amount_deliv
     usdt_price_received: prices[currency_received].mid,
     usdt_price_delivered: prices[currency_delivered].mid,
     prices: { BOB: prices.BOB.sources, BRL: prices.BRL.sources },
-    note: note ? String(note).trim() : null
+    note: texto(note, 'note', MAX_NOTA) || null
   });
 
   return withProfit(await syncToSheet(record));
@@ -124,11 +130,11 @@ async function update(id, { amount_delivered, client, note }) {
         : parsePositive(amount_delivered, 'amount_delivered');
   }
   if (client !== undefined) {
-    const name = String(client).trim();
+    const name = texto(client, 'client', MAX_NOME);
     if (!name) throw new Error('"client" não pode ficar vazio');
     changes.client = name;
   }
-  if (note !== undefined) changes.note = note ? String(note).trim() : null;
+  if (note !== undefined) changes.note = texto(note, 'note', MAX_NOTA) || null;
 
   await record.update(changes);
   return withProfit(await syncToSheet(record));

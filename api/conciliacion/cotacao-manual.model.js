@@ -1,8 +1,7 @@
 const { DataTypes } = require('sequelize');
 const sequelize = require('../../config/database');
 
-// Cotação do USDT digitada à mão para um dia. A conciliação só usa quando não há cotação própria
-// daquele dia (histórico de cotações ou ordens P2P), em vez de pegar a de outro dia.
+// cotacao do USDT digitada a mao pra um dia, so usada quando o dia nao tem historico nem P2P
 const CotacaoManual = sequelize.define('CotacaoManual', {
   id: {
     type: DataTypes.INTEGER,

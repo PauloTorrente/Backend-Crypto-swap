@@ -1,5 +1,4 @@
-// cliente da api do Banco Economico (cobro por QR em bolivianos)
-// .env: BANECO_ENV (desa ou prd), BANECO_USER, BANECO_PASSWORD, BANECO_AES_KEY, BANECO_ACCOUNT
+// cliente da api do Banco Economico (QR em bolivianos); env BANECO_ENV, _USER, _PASSWORD, _AES_KEY, _ACCOUNT
 const crypto = require('crypto');
 
 const ENV = (process.env.BANECO_ENV || 'desa').toLowerCase() === 'prd' ? 'prd' : 'desa';

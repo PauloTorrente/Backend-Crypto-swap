@@ -3,8 +3,9 @@ const fmt = require('../format');
 const pix = require('../pix/parse');
 const nfse = require('../../nfse/dps');
 const { begin, current, end, btn, cancelRow, ask, esc } = require('../flow/session');
-const { Nota, PixOrder, ensureTable, activeFor, valorFor } = require('./store');
+const { Nota, PixOrder, ensureTable, activeFor, avulsaIgual, valorFor } = require('./store');
 const { emitNota, cancelNota } = require('./emit');
+const avulsa = require('./avulsa');
 
 const when = (d) => new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Campo_Grande', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
@@ -74,6 +75,7 @@ function askConfirm(ctx, s) {
 }
 
 async function notaText(ctx, s, text) {
+  if (s.step.startsWith('av_')) return avulsa.texto(ctx, s, text);
   if (s.step === 'valor') {
     const v = pix.parseAmount(text);
     if (!(v > 0)) return ask(ctx, '❌ Valor inválido. Ex.: <code>45,90</code>', [cancelRow(s)]);
@@ -109,10 +111,12 @@ async function notaButton(ctx, s, action, arg) {
   if (action === 'emit' && s.step === 'confirm') {
     const d = s.data;
     end(ctx.chatId);
-    if (await activeFor(d.orderId)) return ctx.sendTo(ctx.chatId, 'ℹ️ Esse Pix já tem nota.');
+    if (d.orderId && (await activeFor(d.orderId))) return ctx.sendTo(ctx.chatId, 'ℹ️ Esse Pix já tem nota.');
+    if (!d.orderId && (await avulsaIgual(d))) return ctx.sendTo(ctx.chatId, 'ℹ️ Já tem nota avulsa com esse CPF/CNPJ e esse valor nas últimas 24h. Veja em /notas.');
     return emitNota(ctx, d);
   }
   if (action === 'pick' && s.step === 'pick') return startNota(ctx, s.data.ids[Number(arg)]);
+  if (action === 'avulsa' && s.step === 'pick') return nfse.configured() ? avulsa.start(ctx) : notConfigured(ctx);
 }
 
 // botao de cancelar uma nota autorizada: pede o motivo

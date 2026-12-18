@@ -1,5 +1,4 @@
-// Leitura do "Pix copia e cola" (BR Code / EMV do Banco Central).
-// Formato TLV: ID (2 dígitos) + tamanho (2 dígitos) + valor. Termina com 6304 + CRC16.
+// le o Pix copia e cola (BR Code EMV): ID + tamanho + valor, termina com 6304 + CRC16
 
 // CRC16-CCITT (polinômio 0x1021, inicial 0xFFFF), calculado sobre tudo até "6304" inclusive
 function crc16(str) {
@@ -26,8 +25,7 @@ function parseTLV(str) {
   return i === str.length ? out : null;
 }
 
-// Acha o código dentro do texto da mensagem (o nome do recebedor pode ter espaços).
-// Retorna { code, rest } ou null.
+// acha o codigo no meio da mensagem -> { code, rest } ou null
 function extract(text) {
   const m = String(text).match(/000201.*6304[0-9A-Fa-f]{4}/s);
   if (!m) return null;

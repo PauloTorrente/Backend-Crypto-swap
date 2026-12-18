@@ -1,36 +1,8 @@
-// Lê as abas de extrato do "Relatorio de lucro" (.xlsx) e devolve os lançamentos num formato único.
-// As colunas são achadas pelo título da linha 1, então mudar a ordem das colunas não quebra nada.
+// le as abas de extrato do "Relatorio de lucro"; colunas achadas pelo titulo da linha 1
 const ExcelJS = require('exceljs');
-
-// Contas bancárias: cada lançamento vira uma possível perna de câmbio
-const BANKS = {
-  ECOPF: { currency: 'BOB', date: 'Fecha y hora', amount: 'Monto (Bs)', type: 'Transacción', counterparty: 'Nota / Contraparte' },
-  ECOPJ: { currency: 'BOB', date: 'Fecha y hora', amount: 'Monto (Bs)', type: 'Transacción', counterparty: 'Nota / Contraparte' },
-  FIDU: { currency: 'BRL', date: 'Data', amount: 'Valor (R$)', type: 'Tipo', counterparty: 'Contraparte' },
-  PICPAY: { currency: 'BRL', date: 'Data', amount: 'Valor (BRL)', type: 'Movimento', counterparty: 'Descrição' },
-  // Stone (Joao Soluções, R$): tem data e hora de cada Pix
-  STONE: { currency: 'BRL', date: 'Data', amount: 'Valor (R$)', type: 'Tipo', counterparty: 'Contraparte' },
-  // GOWD (Joao Soluções, R$): exportações Payins/Payouts, com data e hora (UTC−4) de cada Pix
-  GOWD: { currency: 'BRL', date: 'Fecha y hora', amount: 'Valor (R$)', type: 'Tipo', counterparty: 'Contraparte' }
-};
-
-// Ordens P2P: dão a cotação do USDT do dia e explicam lançamentos que não são câmbio.
-// BNB = Binance da empresa (JOAO SOLUCOES, BRL); BNBPF = Binance pessoal (João Alonso, BOB)
-const P2P = {
-  BYBIT: { name: 'Bybit', date: 'Fecha y hora', order: 'Nº de orden', side: 'Tipo', fiat: 'Fiat', amount: 'Monto fiat', price: 'Precio (fiat/USDT)', usdt: 'Cantidad USDT', counterparty: 'Contraparte', status: 'Estado' },
-  BNB: { name: 'Binance', date: 'Fecha y hora', order: 'Nº de orden', side: 'Tipo', fiat: 'Fiat', amount: 'Total BRL', price: 'Precio (BRL/USDT)', usdt: 'Cantidad USDT', counterparty: 'Contraparte', status: 'Estado' },
-  BNBPF: { name: 'Binance PF', date: 'Fecha y hora', order: 'Nº de orden', side: 'Tipo', fiat: 'Fiat', amount: 'Monto fiat', price: 'Precio (fiat/USDT)', usdt: 'Cantidad USDT', counterparty: 'Contraparte', status: 'Estado' }
-};
-
-const value = cell => {
-  const v = cell.value;
-  if (v && typeof v === 'object' && !(v instanceof Date)) {
-    if ('result' in v) return v.result; // fórmula
-    if ('richText' in v) return v.richText.map(t => t.text).join('');
-    if ('text' in v) return v.text;
-  }
-  return v;
-};
+const { BANKS, P2P } = require('./conciliacion.config');
+const { linkedRows } = require('./conciliacion.links');
+const { cellValue: value } = require('./conciliacion.util');
 
 const num = v => {
   if (typeof v === 'number') return v;
@@ -107,39 +79,6 @@ function parseP2P(ws, sheet, { name, ...cfg }) {
       };
     })
     .filter(Boolean);
-}
-
-// Abas que já apontam para lançamentos dos extratos (fórmulas tipo =PICPAY!E3+PICPAY!E4).
-// Esses lançamentos já foram classificados à mão e ficam fora da sugestão.
-const LINKING_SHEETS = ['Cambios', 'P2P', 'GASTOS'];
-
-// Na aba Cambios, de que lado do câmbio está cada referência
-const CAMBIOS_SIDES = { 'Monto recibido': 'recibido', 'Monto entregado': 'entregado' };
-
-function linkedRows(wb) {
-  const linked = new Map(); // "PICPAY:3" ou "BYBIT:7" → { aba: 'Cambios', fila: 12, lado: 'recibido' }
-  const ref = new RegExp(`(${[...Object.keys(BANKS), ...Object.keys(P2P)].join('|')})!\\$?[A-Z]+\\$?(\\d+)`, 'g');
-  for (const name of LINKING_SHEETS) {
-    const ws = wb.getWorksheet(name);
-    if (!ws) continue;
-    const sides = {};
-    ws.getRow(1).eachCell((cell, col) => {
-      const side = CAMBIOS_SIDES[String(value(cell) ?? '').trim()];
-      if (name === 'Cambios' && side) sides[col] = side;
-    });
-    ws.eachRow(row =>
-      row.eachCell((cell, col) => {
-        const v = cell.value;
-        const formula = v && typeof v === 'object' && (v.formula || v.sharedFormula);
-        if (!formula) return;
-        for (const [, sheet, n] of formula.matchAll(ref)) {
-          const key = `${sheet}:${n}`;
-          if (!linked.has(key)) linked.set(key, { aba: name, fila: row.number, lado: sides[col] || null });
-        }
-      })
-    );
-  }
-  return linked;
 }
 
 // buffer: conteúdo do .xlsx → { bank: [...], p2p: [...], linked: Map, sheets: [nomes lidos] }

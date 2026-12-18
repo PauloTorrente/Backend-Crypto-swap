@@ -1,5 +1,5 @@
 // /start SENHA: libera o bot, 5 erros bloqueia por 30 min
-const crypto = require('crypto');
+const { iguais } = require('../seguro');
 const fmt = require('./format');
 const { Subscriber, api, broadcast } = require('./bot');
 
@@ -17,11 +17,7 @@ function extractPassword(text) {
   return rest;
 }
 
-function samePassword(a, b) {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && crypto.timingSafeEqual(x, y);
-}
+const samePassword = iguais;
 
 async function handleStart({ chatId, name, username, text, messageId, sub, reply }) {
   await api('deleteMessage', { chat_id: chatId, message_id: messageId }); // apaga a senha do chat

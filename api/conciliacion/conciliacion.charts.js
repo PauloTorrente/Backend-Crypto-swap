@@ -1,8 +1,4 @@
-// Gráficos nativos do Excel numa aba de uma planilha já gerada pelo exceljs (que não sabe criar
-// gráficos). Escreve as partes DrawingML direto no .xlsx:
-//   xl/charts/chartN.xml, xl/drawings/drawingN.xml (+ rels), a tag <drawing> na aba e os content types.
-// Os gráficos apontam para células da planilha (continuam certos se os valores mudarem) e levam
-// uma cópia dos valores (cache), para aparecerem mesmo em leitores que não recalculam.
+// graficos nativos do Excel (o exceljs nao cria): escreve o DrawingML direto no .xlsx, com cache dos valores
 const JSZip = require('jszip');
 
 const NS_C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
@@ -49,9 +45,7 @@ function axes(catId, valId, { position = 'l', format = '#,##0', hidden = false, 
 
 const legend = '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend>';
 
-// spec: { type: 'bar' | 'combo' | 'doughnut', title, categories: { ref, values, dates }, series: [...], line?: [...] }
-//   bar: series = barras (stacked: true empilha); combo: series = barras no eixo da esquerda,
-//   line = linhas no eixo da direita; doughnut: uma série, uma fatia por categoria (colors)
+// spec: { type: bar | combo | doughnut, title, categories, series, line? } (combo: barras na esquerda, linhas na direita)
 function chartXml(spec) {
   const cat = spec.categories;
   let plot;

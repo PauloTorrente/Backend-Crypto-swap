@@ -1,66 +1,63 @@
 const cors = require('cors');
 const express = require('express');
 const path = require('path');
-const app = express();
-const db = require('./config/database'); // Certifique-se que isso exporta uma instância do Sequelize
+const db = require('./config/database');
 const router = require('./api/router');
 const exchangeService = require('./api/exchange/exchange.service');
-const telegram = require('./services/telegram'); // define a tabela telegram_subscribers antes do sync
+const telegram = require('./services/telegram'); // registra a tabela do bot antes do sync
+
 const PORT = process.env.PORT || 3000;
+const RATES_LOG_INTERVAL_MS = 30 * 1000;
+const app = express();
 
 // erro solto numa tarefa do bot nao derruba o servidor, so vai pro log
 process.on('unhandledRejection', (err) => console.error('🔴 Erro não tratado:', err));
 
-// ✅ Libera requisições de qualquer origem (útil para desenvolvimento local)
-app.use(cors({ exposedHeaders: ['Content-Disposition', 'X-Conciliacion-Resumen'] })); // nome do arquivo e resumo da conciliação para o front
+app.disable('x-powered-by');
+app.set('trust proxy', 1); // Render fica na frente, assim req.ip e o IP real do cliente
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
+  next();
+});
 
-// rawBody: guarda o corpo original para validar a assinatura do webhook da GOWD
-app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
-app.use('/api', router); 
+// CORS_ORIGINS=https://a.com,https://b.com fecha pros fronts conhecidos; sem ela fica aberto
+const origens = (process.env.CORS_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+app.use(cors({ origin: origens.length ? origens : true, exposedHeaders: ['Content-Disposition', 'X-Conciliacion-Resumen'] }));
 
-// Página para baixar o histórico de cotações em .txt
-app.get('/historico', (req, res) => res.sendFile(path.join(__dirname, 'public', 'historico.html')));
+// rawBody guarda o corpo original pra conferir a assinatura dos webhooks
+app.use(express.json({ limit: '1mb', verify: (req, res, buf) => { req.rawBody = buf; } }));
+app.use('/api', router);
 
-// politica de privacidade, a meta pede o link pra liberar o whatsapp
-app.get('/privacidade', (req, res) => res.sendFile(path.join(__dirname, 'public', 'privacidade.html')));
+const pagina = nome => (req, res) => res.sendFile(path.join(__dirname, 'public', nome));
+app.get('/historico', pagina('historico.html'));
+app.get('/privacidade', pagina('privacidade.html')); // a Meta pede esse link pro WhatsApp
 
 app.get('/', async (req, res) => {
   try {
-    // Sequelize retorna [resultados, metadata] em consultas brutas
-    const [results] = await db.query('SELECT NOW()');
-    
-    // Verifica se há resultados e pega o primeiro registro
-    if (!results || results.length === 0) {
-      throw new Error('Nenhum resultado retornado');
-    }
-
-    // Acessa a propriedade 'now' (nome da coluna retornada pelo PostgreSQL)
-    res.json({ 
-      success: true, 
-      time: results[0].now 
-    });
-
+    const [[row]] = await db.query('SELECT NOW() AS now');
+    res.json({ success: true, time: row.now });
   } catch (err) {
-    console.error('Erro na rota /:', err);
-    res.status(500).json({ 
-      success: false, 
-      error: err.message 
-    });
+    console.error('Erro na rota /:', err.message);
+    res.status(500).json({ success: false, error: 'database unavailable' });
   }
 });
 
-// Mostra as cotações do par no terminal ao subir e a cada 30s, e grava no banco (se houver)
-const RATES_LOG_INTERVAL_MS = 30 * 1000;
+// qualquer erro que escapar das rotas cai aqui sem vazar detalhe pro cliente
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large') return res.status(413).json({ message: 'Payload too large' });
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ message: 'Invalid JSON' });
+  console.error('🔴 Erro na rota', req.method, req.path, err.message);
+  if (res.headersSent) return next(err);
+  res.status(500).json({ message: 'Internal error' });
+});
 
+// cotacao no log a cada 30s e grava no banco quando tiver
 async function logPairRates() {
   try {
     const p = await exchangeService.saveSnapshot();
     const time = new Date().toLocaleTimeString('pt-BR');
-    console.log(
-      `📈 [${time}] BOB/BRL ${p.bob_per_brl.toFixed(4)} | ` +
-      `BOB→BRL ${p.BOB_BRL.toFixed(4)} | BRL→BOB ${p.BRL_BOB.toFixed(4)} (margem ${p.margin})` +
-      (exchangeService.hasDatabase ? ' 💾' : '')
-    );
+    const banco = exchangeService.hasDatabase ? ' 💾' : '';
+    console.log(`📈 [${time}] BOB/BRL ${p.bob_per_brl.toFixed(4)} | BOB→BRL ${p.BOB_BRL.toFixed(4)} | BRL→BOB ${p.BRL_BOB.toFixed(4)} (margem ${p.margin})${banco}`);
   } catch (err) {
     console.error('❌ Erro ao buscar/gravar cotações:', err.message);
   }
@@ -68,11 +65,11 @@ async function logPairRates() {
 
 async function start() {
   if (process.env.DATABASE_URL) {
-    // Cria as tabelas que ainda não existem (não altera as que já existem)
-    await db.sync();
+    await db.sync(); // so cria as tabelas que faltam
     await exchangeService.ensureHistorySchema();
     console.log('✅ Tabelas sincronizadas com o banco de dados');
   }
+  if (!require('./middlewares/auth.middleware').jwtSecret()) console.warn('⚠️ JWT_SECRET ausente ou curto: login e rotas de admin desligados');
 
   app.listen(PORT, () => {
     console.log(`🚀 Servidor rodando em http://localhost:${PORT}`);

@@ -1,5 +1,4 @@
-// cobros por QR do Banco Economico feitos pelo bot
-// status: CREATING -> PENDING -> PAID | CANCELED | EXPIRED ; ou ERROR
+// cobros por QR do Banco Economico; status CREATING -> PENDING -> PAID | CANCELED | EXPIRED (ou ERROR)
 module.exports = (sequelize, DataTypes) =>
   sequelize.define(
     'CobroQr',
