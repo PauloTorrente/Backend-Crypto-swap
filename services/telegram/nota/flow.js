@@ -90,7 +90,7 @@ async function notaText(ctx, s, text) {
   }
   if (s.step === 'nome') {
     s.data.nome = text.replace(/\s+/g, ' ').trim().slice(0, 150);
-    if (s.data.nome.length < 3) return ask(ctx, 'Manda o nome completo:', [cancelRow(s)]);
+    if (s.data.nome.length < 3 || !/\p{L}{2}/u.test(s.data.nome)) return ask(ctx, '❌ Isso não parece um nome. Manda o <b>nome completo</b> do cliente:', [cancelRow(s)]);
     return askConfirm(ctx, s);
   }
   if (s.step === 'motivo') {
