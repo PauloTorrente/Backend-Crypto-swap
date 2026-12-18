@@ -25,10 +25,11 @@ function extra() {
   try { return JSON.parse(env('NFSE_EXTRA_JSON')); } catch { throw new Error('NFSE_EXTRA_JSON não é um JSON válido'); }
 }
 
-// total aproximado de tributos (obrigatorio): % do simples se tiver, senao opta por nao informar
-const totalTributos = () => (env('NFSE_PERCENTUAL_SN')
-  ? { percentual_total_tributos_simples_nacional: Number(env('NFSE_PERCENTUAL_SN').replace(',', '.')) }
-  : { indicador_total_tributacao: 0 });
+// total aproximado de tributos: me/epp so pode mandar o % do simples (E0712), o resto opta por nao informar
+const totalTributos = () => {
+  if (env('NFSE_SIMPLES') !== '3') return { indicador_total_tributacao: 0 };
+  return { percentual_total_tributos_simples_nacional: Number((env('NFSE_PERCENTUAL_SN') || '6').replace(',', '.')) };
+};
 
 // grupo ibs/cbs so vai se NFSE_IBSCBS=1; incompleto a sefin recusa, e pro simples em 2026 e opcional
 const reforma = (doc) => (env('NFSE_IBSCBS') === '1'
