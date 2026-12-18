@@ -26,7 +26,7 @@ async function emitNota(ctx, d) {
   });
   await nota.update({ ref: `dj-${nfse.AMBIENTE[0]}-${nota.id}` });
   try {
-    const dps = nfse.buildDps({ numero: nota.numero_dps, doc: d.doc, nome: d.nome, valor: d.valor, texto: d.texto });
+    const dps = nfse.buildDps({ numero: nota.numero_dps, doc: d.doc, nome: d.nome, valor: d.valor, texto: d.texto, competencia: d.at });
     await focus.emit(nota.ref, dps);
   } catch (err) {
     await nota.update({ status: 'erro', erro: err.message });

@@ -3,9 +3,12 @@ const fmt = require('../format');
 const pix = require('../pix/parse');
 const { begin, ask, cancelRow, esc } = require('../flow/session');
 
-function start(ctx) {
-  const s = begin(ctx.chatId, 'nota', 'av_pix', { orderId: null, cambioId: null, nome: '', keyDoc: null, at: new Date() });
-  return ask(ctx, '📝 <b>Nota avulsa</b> (Pix fora da GOWD)\n\nQual foi o <b>valor do Pix</b> enviado, em reais?', [cancelRow(s)]);
+// dia = inicio do dia escolhido no /nota 05/12 (meio-dia pra nao virar o dia no fuso)
+function start(ctx, dia) {
+  const at = dia ? new Date(new Date(dia).getTime() + 12 * 3600000) : new Date();
+  const s = begin(ctx.chatId, 'nota', 'av_pix', { orderId: null, cambioId: null, nome: '', keyDoc: null, at });
+  const quando = dia ? ` de ${at.toLocaleDateString('pt-BR', { timeZone: 'America/Campo_Grande' })}` : '';
+  return ask(ctx, `📝 <b>Nota avulsa</b>${quando} (Pix fora da GOWD)\n\nQual foi o <b>valor do Pix</b> enviado, em reais?`, [cancelRow(s)]);
 }
 
 async function texto(ctx, s, text) {

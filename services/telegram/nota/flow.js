@@ -116,7 +116,7 @@ async function notaButton(ctx, s, action, arg) {
     return emitNota(ctx, d);
   }
   if (action === 'pick' && s.step === 'pick') return startNota(ctx, s.data.ids[Number(arg)]);
-  if (action === 'avulsa' && s.step === 'pick') return nfse.configured() ? avulsa.start(ctx) : notConfigured(ctx);
+  if (action === 'avulsa' && s.step === 'pick') return nfse.configured() ? avulsa.start(ctx, s.data.dia) : notConfigured(ctx);
 }
 
 // botao de cancelar uma nota autorizada: pede o motivo
