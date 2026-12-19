@@ -9,6 +9,8 @@ const notifyLogin = (data) => broadcast(fmt.loginAttempt({ ...data, timestamp: n
 async function notifyGowdEvent(p) {
   await confirmarPeloWebhook(p, broadcast).catch((err) => console.error('⚠️ Confirmar Pix pelo webhook:', err.message));
   const dir = fmt.gowdDirection(p);
+  // guarda o pix pago pra conciliacao automatica do /relatorio
+  require('../relatorio/coleta').doWebhook(p, dir).catch((err) => console.error('⚠️ Guardar Pix da GOWD:', err.message));
   if (!dir) {
     console.log('ℹ️ GOWD evento não-Pix:', JSON.stringify(p).slice(0, 1000)); // payload inteiro fica no log
     return broadcast(fmt.gowdOther(p));

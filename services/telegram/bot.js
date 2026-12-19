@@ -96,6 +96,18 @@ async function sendPhoto(chatId, png, caption, filename, replyMarkup) {
   return res;
 }
 
+// manda um arquivo (excel do relatorio) pra um chat
+async function sendDocument(chatId, buffer, filename, caption = '') {
+  const form = new FormData();
+  form.append('chat_id', chatId);
+  if (caption) form.append('caption', caption);
+  form.append('parse_mode', 'HTML');
+  form.append('document', new Blob([buffer]), filename);
+  const res = await fetch(`${API}/sendDocument`, { method: 'POST', body: form, signal: AbortSignal.timeout(30000) });
+  if (!res.ok) console.error(`⚠️ Telegram sendDocument ${res.status}: ${await res.text()}`);
+  return res;
+}
+
 // baixa a foto que mandaram no chat
 async function downloadFile(msg) {
   let fileId;
@@ -119,4 +131,4 @@ async function downloadFile(msg) {
   return { buffer: Buffer.from(await res.arrayBuffer()), mime, filename };
 }
 
-module.exports = { Subscriber, ensureSubscribers, WEBHOOK_SECRET, enabled, api, sendTo, broadcast, broadcastPhoto, sendPhoto, downloadFile };
+module.exports = { Subscriber, ensureSubscribers, WEBHOOK_SECRET, enabled, api, sendTo, broadcast, broadcastPhoto, sendPhoto, sendDocument, downloadFile };

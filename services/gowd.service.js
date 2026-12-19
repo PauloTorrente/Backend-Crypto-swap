@@ -94,6 +94,24 @@ async function getBalances() {
   return out;
 }
 
+// extrato da conta (so com GOWD_ACCOUNT_ID), paginado pelo cursor; null se nao der pra consultar
+async function statements(start, end = Date.now()) {
+  const id = process.env.GOWD_ACCOUNT_ID;
+  if (!configured() || !id) return null;
+  const items = [];
+  let cursor = null;
+  for (let i = 0; i < 50; i++) {
+    const q = new URLSearchParams({ currency: 'BRL', startDate: new Date(start).toISOString(), endDate: new Date(end).toISOString(), sort: 'asc' });
+    if (cursor) q.set('cursor', cursor);
+    const r = await authGet(`/order/v1/banking/accounts/${encodeURIComponent(id)}/statements?${q}`);
+    if (r.status !== 200 || !r.json) throw new Error(`extrato GOWD HTTP ${r.status}: ${String(r.raw).slice(0, 150)}`);
+    items.push(...(r.json.data || []));
+    cursor = r.json.nextCursor;
+    if (!r.json.hasNext || !cursor) break;
+  }
+  return items;
+}
+
 // Pix por chave ou copia e cola; code vai como idempotency-key, repetir nao duplica
 async function createPixPayout({ code, key, keyType, qrcodeData, amount, description }) {
   if (!configured()) throw new Error('GOWD não configurada');
@@ -123,4 +141,4 @@ async function createPixPayout({ code, key, keyType, qrcodeData, amount, descrip
   return r.json || {};
 }
 
-module.exports = { configured, getBalances, createPixPayout, ENV };
+module.exports = { configured, getBalances, createPixPayout, statements, ENV };

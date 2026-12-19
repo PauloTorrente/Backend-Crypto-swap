@@ -22,4 +22,12 @@ async function aoCliente(gp, png, tipo = 'comprovante') {
   return true;
 }
 
-module.exports = { aoCliente };
+// comprovante pro cliente de um pedido ja conhecido (ex: bolivianos pagos na mao)
+async function doPedido(p, png, tipo) {
+  const c = await Contato.findByPk(p.contato_id);
+  if (!c || !c.telefone || !zap.configured() || !zap.liberado(c.telefone)) return false;
+  await zap.imagem(c, png, t.de(c)[tipo] || t.de(c).comprovante);
+  return true;
+}
+
+module.exports = { aoCliente, doPedido };

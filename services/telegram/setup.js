@@ -21,6 +21,7 @@ const COMMANDS = [
   { command: 'cambio', description: 'Cotação BOB/BRL (ex: /cambio 0.025 1000)' },
   { command: 'lucro', description: 'Simular lucro: /lucro 1000 BOB 470' },
   { command: 'hoje', description: 'Lucro dos câmbios de hoje' },
+  { command: 'relatorio', description: 'Lucro conciliado do dia, semana ou mês (com Excel)' },
   { command: 'nota', description: 'Emitir nota fiscal de um Pix (outro dia: /nota 05/12)' },
   { command: 'notas', description: 'Últimas notas fiscais emitidas' },
   { command: 'comprovante', description: 'Comprovante de uma ordem USDT da planilha' },
@@ -41,6 +42,7 @@ async function setup() {
   scheduleNoturno();
   scheduleCobros();
   scheduleMovimentos();
+  require('../relatorio').agendarRevisao(); // revisao da conciliacao a cada 10 min, so no log
   scheduleTaxa();
   scheduleZap();
   if (!hasPassword()) console.error('🔴 BOT_ACCESS_PASSWORD vazio: ninguém consegue se cadastrar no bot!');

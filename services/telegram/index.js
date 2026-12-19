@@ -27,12 +27,13 @@ async function handleCallback(cb) {
   const isSubscriber = Boolean(s && s.aprovado); // pendente nao clica em nada
   if (data.startsWith('pix:')) return pix.handlePixCallback({ cb, isSubscriber, api, broadcast });
   if (data.startsWith('nt:')) return isSubscriber ? noturno.handleCallback(cb, nameOf(cb.from, chatId)) : null;
-  if (!/^(f:|nf|qr:|tx:|zp:)/.test(data)) return;
+  if (!/^(f:|nf|qr:|tx:|zp:|rl:)/.test(data)) return;
   if (!isSubscriber) return api('answerCallbackQuery', { callback_query_id: cb.id, text: 'Sem permissão.' });
   const ctx = { chatId, name: nameOf(cb.from, chatId), api, sendTo, download: downloadFile };
   if (data.startsWith('qr:')) return cobro.handleCallback(ctx, cb);
   if (data.startsWith('tx:')) return taxa.handleCallback(ctx, cb);
   if (data.startsWith('zp:')) return zap.handleCallback(ctx, cb);
+  if (data.startsWith('rl:')) return require('../relatorio').handleCallback(ctx, cb);
   // nf:pedido = emitir nota do pix, nfx:nota = cancelar nota
   if (data.startsWith('nf')) {
     await api('answerCallbackQuery', { callback_query_id: cb.id });
@@ -94,6 +95,7 @@ async function handleUpdate(update) {
   if (/^\/cobros\b/.test(text)) return cobro.listCobros(ctx);
   if (/^\/cobrar\b/.test(text)) return cobro.comando(ctx, text);
   if (/^\/extrato\b/.test(text)) return require('./movimentos').comando(ctx);
+  if (/^\/relatorio\b/.test(text)) return require('../relatorio').comando(ctx);
   if (/^\/taxa\b/.test(text)) return taxa.comando(ctx);
   if (/^\/anuncios\b/.test(text)) return taxa.anuncios(ctx);
   if (/^\/notas\b/.test(text)) return nota.listNotas(ctx);
@@ -108,7 +110,7 @@ async function handleUpdate(update) {
   const cmd = commands[text.split(/[\s@]/)[0].toLowerCase()];
   if (cmd) return cmd({ chatId, text, sub, reply });
   if (await taxa.conversao(ctx, text)) return; // "15 reais" ou "100 bob"
-  return reply('Comandos: /pix · /cobrar · /cobros · /extrato · /kyc · /nota · /notas · /comprovante · /hoje · /noturno · /usuarios · /taxa · /anuncios · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
+  return reply('Comandos: /pix · /cobrar · /cobros · /extrato · /relatorio · /kyc · /nota · /notas · /comprovante · /hoje · /noturno · /usuarios · /taxa · /anuncios · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
 }
 
 module.exports = {

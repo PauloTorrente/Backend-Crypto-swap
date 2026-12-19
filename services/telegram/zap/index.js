@@ -1,7 +1,8 @@
 // botoes zp: dos pedidos do whatsapp: ligar ao kyc, aprovar, recebi, enviar
 const { Op } = require('sequelize');
 const fmt = require('../format');
-const { broadcast } = require('../bot');
+const { broadcast, broadcastPhoto } = require('../bot');
+const { comprovanteCambioValores, serveValores } = require('../../receipt.cambio');
 const pix = require('../pix');
 const cambios = require('../../../api/cambios/cambios.service');
 const { begin, end, ask, cancelRow, esc } = require('../flow/session');
@@ -69,7 +70,19 @@ async function enviado(ctx, p) {
     amount_delivered: Number(p.bob), note: `WhatsApp #${p.id} (${ctx.name})`,
   }).catch((err) => console.error('⚠️ Câmbio do WhatsApp:', err.message));
   if (!r) return broadcast(`⚠️ <b>Câmbio do pedido WhatsApp #${p.id} NÃO registrado</b>: registre pela tela de câmbios.`);
-  return broadcast(`📒 Câmbio registrado: <b>#${r.id}</b> · lucro ${esc(fmt.money(r.profit_brl))}`);
+  await broadcast(`📒 Câmbio registrado: <b>#${r.id}</b> · lucro ${esc(fmt.money(r.profit_brl))}`);
+  return comprovanteBob(p, r, c);
+}
+
+// reais recebidos e bolivianos enviados: comprovante pra equipe e pro cliente
+async function comprovanteBob(p, r, c) {
+  if (!serveValores(r)) return null;
+  try {
+    const png = comprovanteCambioValores(r, { name: c.kyc_nome || contatos.rotulo(c) });
+    await broadcastPhoto(png, `🧾 <b>Comprovante de câmbio</b> · WhatsApp #${p.id}`, `cambio-zap-${p.id}.png`);
+    await require('../../zap/comprovante').doPedido(p, png, 'cambioBob');
+  } catch (err) { console.error('⚠️ Comprovante BRL->BOB:', err.message); }
+  return null;
 }
 
 const ACOES = {

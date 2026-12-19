@@ -23,12 +23,13 @@ function fromCambioValores(c, client = {}) {
   const enviado = Number(c.amount_delivered) || 0; // BRL que saiu no Pix
   const preco = Number(c.usdt_price_delivered) || 0; // cotacao de mercado (por USDT)
   const taxa = recebido ? enviado / recebido : 0; // quanto 1 unidade recebida vale no Pix
+  const pix = c.currency_delivered === 'BRL'; // brl sai por pix, bob sai na conta/qr do cliente
   return {
     subtitle: 'COMPROVANTE DE CÂMBIO',
     pill: 'CÂMBIO · CONCLUÍDO',
     footer: [
       'Comprovante de câmbio emitido pela DonJuan com os valores da operação.',
-      'A liquidação em reais pode ser conferida pelo ID E2E no Banco Central.',
+      pix ? 'A liquidação em reais pode ser conferida pelo ID E2E no Banco Central.' : 'Os bolivianos foram pagos no QR ou na conta informada pelo cliente.',
     ],
     total: enviado,
     date: c.createdAt,
@@ -42,7 +43,7 @@ function fromCambioValores(c, client = {}) {
       leftValue: esc(moedaTxt(c.currency_received, recebido)),
       leftSize: 48,
       leftSub: moedaNome(c.currency_received),
-      rightLabel: 'ENVIADO VIA PIX',
+      rightLabel: pix ? 'ENVIADO VIA PIX' : 'ENVIADO AO CLIENTE',
       rightValue: esc(moedaTxt(c.currency_delivered, enviado)),
       rightSize: 48,
       rightSub: moedaNome(c.currency_delivered),
@@ -73,8 +74,10 @@ function fromCambio(c, client = {}) {
 }
 
 // so faz sentido quando o Pix entregou BRL e tem cotacao de mercado
+// comprovante de valores (bob e brl) vale nos dois sentidos, so precisa dos precos
+const serveValores = (c) => Boolean(c && Number(c.amount_received) > 0 && Number(c.amount_delivered) > 0 && Number(c.usdt_price_delivered) > 0);
 const serve = (c) => Boolean(c && c.currency_delivered === 'BRL' && Number(c.usdt_price_delivered) > 0 && Number(c.amount_delivered) > 0);
 const comprovanteCambio = (c, client) => usdtOrderReceipt(fromCambio(c, client));
 const comprovanteCambioValores = (c, client) => usdtOrderReceipt(fromCambioValores(c, client));
 
-module.exports = { fromCambio, fromCambioValores, comprovanteCambio, comprovanteCambioValores, serve };
+module.exports = { fromCambio, fromCambioValores, comprovanteCambio, comprovanteCambioValores, serve, serveValores };
