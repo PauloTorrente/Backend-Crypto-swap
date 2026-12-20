@@ -12,6 +12,8 @@ const botoes = {
     { text: '📅 Dia', callback_data: 'rl:dia' },
     { text: '🗓️ Semana', callback_data: 'rl:semana' },
     { text: '📆 Mês', callback_data: 'rl:mes' },
+  ], [
+    { text: '₮ Custódia em USDT', callback_data: 'rl:custodia' },
   ]],
 };
 
@@ -21,6 +23,7 @@ const comando = (ctx) => ctx.sendTo(ctx.chatId, '📊 <b>Relatório de lucro</b>
 async function handleCallback(ctx, cb) {
   const tipo = String(cb.data).split(':')[1];
   await ctx.api('answerCallbackQuery', { callback_query_id: cb.id, text: 'Montando o relatório…' });
+  if (tipo === 'custodia') return require('../custodia').comando(ctx, '/custodia');
   if (!NOME_ARQ[tipo]) return null;
   try {
     const p = periodo(tipo);
@@ -56,6 +59,7 @@ async function revisar() {
 function agendarRevisao() {
   setTimeout(async () => {
     await revisar().catch((err) => console.error('⚠️ Revisão da conciliação:', err.message));
+    await require('../custodia').foto().catch((err) => console.error('⚠️ Foto da custódia:', err.message));
     agendarRevisao();
   }, primeira ? 60000 : REVISAO_MS);
 }
