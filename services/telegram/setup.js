@@ -22,6 +22,7 @@ const COMMANDS = [
   { command: 'lucro', description: 'Simular lucro: /lucro 1000 BOB 470' },
   { command: 'hoje', description: 'Lucro dos câmbios de hoje' },
   { command: 'relatorio', description: 'Lucro conciliado do dia, semana ou mês (com Excel)' },
+  { command: 'lancamento', description: 'Lançar movimento de conta que o bot não lê (PicPay, Fidu...)' },
   { command: 'nota', description: 'Emitir nota fiscal de um Pix (outro dia: /nota 05/12)' },
   { command: 'notas', description: 'Últimas notas fiscais emitidas' },
   { command: 'comprovante', description: 'Comprovante de uma ordem USDT da planilha' },

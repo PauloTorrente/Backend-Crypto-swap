@@ -9,6 +9,7 @@ const prices = require('../../api/conciliacion/conciliacion.prices');
 const { iso, local, DIA_MS } = require('./coleta');
 
 const NOMES = { dia: 'do dia', semana: 'da semana', mes: 'do mês' };
+const ABA = { GOWDW: 'GOWD', GOWDM: 'GOWD' }; // webhook e manual da gowd caem na aba GOWD
 
 // dia = hoje, semana = desde domingo, mes = desde o dia 1 (tudo na hora local)
 function periodo(tipo, agora = Date.now()) {
@@ -34,10 +35,10 @@ async function lancamentos(p) {
 
 // linhas do banco -> formato que o matcher le (aba ECOPJ e GOWD, valor sempre na coluna D)
 function parsedDe(rows, p) {
-  const linha = { ECOPJ: 1, GOWD: 1 };
-  const bank = rows.map((r) => {
-    const sheet = r.fonte === 'ECOPJ' ? 'ECOPJ' : 'GOWD';
-    const row = ++linha[sheet];
+  const linha = {};
+  const bank = rows.filter((r) => BANKS[ABA[r.fonte] || r.fonte]).map((r) => {
+    const sheet = ABA[r.fonte] || r.fonte;
+    const row = (linha[sheet] = (linha[sheet] || 1) + 1);
     return {
       id: `${sheet}!D${row}`, sheet, row, currency: BANKS[sheet].currency,
       date: new Date(r.data), hasTime: true, amount: Number(r.valor),
@@ -58,6 +59,7 @@ function totais(parsed, result) {
     lucroUsdt: soma(result.cambios, (c) => c.utilidad_usdt),
     lucroBrl: soma(result.cambios, (c) => c.utilidad_usdt * precoBrl(c)),
     cambios: result.cambios.length,
+    parcelados: result.cambios.filter((c) => c.parcelado).length,
     pendentes: result.pendientes.length,
     lancamentos: parsed.bank.length,
     bobIn: mov('BOB', 1), bobOut: mov('BOB', -1), brlIn: mov('BRL', 1), brlOut: mov('BRL', -1),

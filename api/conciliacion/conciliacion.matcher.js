@@ -4,6 +4,7 @@ const { markExcluded } = require('./matcher/p2p');
 const { buildPrices } = require('./matcher/cotacao');
 const { buildLegs, partialLegs } = require('./matcher/pernas');
 const { scorePairs, assign, describe } = require('./matcher/pares');
+const { buscarParcelados } = require('./matcher/parcelados');
 
 const DEFAULTS = {
   ownNames: ['DON JUAN', 'MORENO TORRENTE', 'JOAO SOLUCOES'], // contas da própria empresa
@@ -44,9 +45,18 @@ function reconcile({ bank, p2p, linked = new Map(), history = {} }, options = {}
   const candidates = scorePairs([...buildLegs(open, cfg), ...fixed], priceOf, idf, cfg);
   const { chosen, used } = assign(candidates);
 
+  // segunda passada: o que sobrou pode ser um cambio dividido em varias transferencias
+  const { achados, usados } = buscarParcelados(open.filter(t => !used.has(t.id)), priceOf, idf);
+  usados.forEach(id => used.add(id));
+  const parcelados = achados.map(c => {
+    const d = describe(c);
+    return { ...d, parcelado: true, confianza: c.name >= 0.5 ? 'media' : 'baixa', motivos: [`câmbio parcelado em ${c.partes} partes`, ...d.motivos] };
+  });
+
   const cambios = chosen
     .filter(c => !c.in.fila && !c.out.fila)
     .map(describe)
+    .concat(parcelados)
     .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.recibido.formula.localeCompare(b.recibido.formula));
   const completar = chosen
     .filter(c => c.in.fila || c.out.fila)
@@ -69,6 +79,7 @@ function reconcile({ bank, p2p, linked = new Map(), history = {} }, options = {}
       lancamentos: txs.length,
       excluidos: excluded,
       cambios: cambios.length,
+      parcelados: parcelados.length,
       completar: completar.length,
       por_confianza: cambios.reduce((acc, c) => ({ ...acc, [c.confianza]: (acc[c.confianza] || 0) + 1 }), {}),
       pendientes: pendientes.length

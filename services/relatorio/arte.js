@@ -38,6 +38,7 @@ function arte(g) {
     line(),
     mid(),
     par('Câmbios', String(t.cambios)),
+    ...(t.parcelados ? [par('  parcelados', String(t.parcelados))] : []),
     par('Pendentes', String(t.pendentes)),
     par('Lançamentos', String(t.lancamentos)),
     mid(),
