@@ -49,12 +49,14 @@ async function enviarPix(ctx, p) {
     await ctx.sendTo(ctx.chatId, '⚠️ O Pix anterior deste pedido <b>falhou ou ficou sem resposta</b>. Confira no extrato se ele não saiu antes de confirmar de novo.');
   }
   const c = await pedidos.contatoDe(p);
-  const k = await contatos.noKyc(c).catch(() => null);
+  const k = c.kyc_id && (await contatos.noKyc(c).catch(() => null));
+  // sem kyc ainda vai como rapido com o nome do contato
+  const client = c.kyc_id ? { kind: 'KYC', id: c.kyc_id, codigo: c.kyc_codigo, nome: c.kyc_nome, numero: k && k.numero } : { kind: 'RAPIDO', nome: contatos.rotulo(c) };
   const s = begin(ctx.chatId, 'pix', 'confirmar', {
-    client: { kind: 'KYC', id: c.kyc_id, codigo: c.kyc_codigo, nome: c.kyc_nome, numero: k && k.numero },
+    client,
     fields: { pix_key: p.destino.chave, key_type: p.destino.tipo, amount: Number(p.brl), description: `WhatsApp #${p.id}` },
     bob: Number(p.bob),
-    keys: await pix.keyHistory({ client_code: c.kyc_codigo }),
+    keys: c.kyc_id ? await pix.keyHistory({ client_code: c.kyc_codigo }) : [],
   });
   s.data.check = keyCheck(s);
   const o = await pixConfirm(ctx, s);
@@ -85,8 +87,16 @@ async function comprovanteBob(p, r, c) {
   return null;
 }
 
+// kyc demorando: cobra com o nome do contato e o cadastro fica pra depois
+async function semKyc(ctx, p) {
+  const c = await pedidos.contatoDe(p);
+  await broadcast(`⚡ ${avisos.quem(c)}\nPedido #${p.id} aprovado sem KYC por ${esc(ctx.name)}. Ligue ao KYC depois.`, avisos.botaoLigar(c));
+  return pedidos.cobrar(p, 'REVISAO', ctx.name);
+}
+
 const ACOES = {
   ok: { vale: (p) => p.status === 'REVISAO', faz: (ctx, p) => pedidos.cobrar(p, 'REVISAO', ctx.name) },
+  okn: { vale: (p) => p.status === 'REVISAO', faz: semKyc },
   no: { vale: (p) => ['REVISAO', 'PAGAR'].includes(p.status), faz: (ctx, p) => pedidos.encerrar(p, 'CANCELADO', ctx.name) },
   rec: { vale: (p) => p.status === 'PAGAR' && p.recebe === 'BRL', faz: (ctx, p) => pedidos.recebido(p, ctx.name) },
   pix: { vale: (p) => p.status === 'RECEBIDO' && p.recebe === 'BOB', faz: enviarPix },

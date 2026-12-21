@@ -5,7 +5,7 @@ const brcode = require('../pix.brcode');
 const baneco = require('../baneco.service');
 const cobros = require('../telegram/cobro/store');
 const pix = require('../telegram/pix');
-const { Contato, Pedido, ensure, noKyc } = require('./contatos');
+const { Contato, Pedido, ensure } = require('./contatos');
 const avisos = () => require('../telegram/zap'); // tarde pra nao dar require circular
 
 const MINUTOS = Number(process.env.WHATSAPP_PEDIDO_MINUTOS || 60); // tempo pra pagar, o cambio fica travado
@@ -48,28 +48,10 @@ async function destinoSalvo(c, recebe) {
 const oculto = (x) => (String(x).includes('@') ? String(x).replace(/^(.{2}).*@/, '$1•••@') : `•••${String(x).slice(-4)}`);
 const mostrarDestino = (d) => (d.chave ? `Pix ${oculto(d.chave)}` : d.texto.replace(/\d[\d-]{4,}/g, oculto));
 
-// motivo pra uma pessoa olhar antes de cobrar, ou null
-async function porqueRevisar(c) {
-  if (!c.kyc_id) return 'cliente ainda não ligado ao KYC';
-  try {
-    const k = await noKyc(c);
-    if (!k) return 'cadastro não encontrado no KYC';
-    if (k.estado_kyc !== 'RESOLVIDO') return `KYC ${k.estado_kyc || 'sem status'}`;
-    return k.lista_restritiva_alerta ? 'alerta em lista restritiva' : null;
-  } catch { return 'o KYC não respondeu'; }
-}
-
+// cobra direto, sem esperar o kyc
 async function definirDestino(p, destino) {
-  const c = await contatoDe(p);
-  const motivo = await porqueRevisar(c);
-  if (!motivo) {
-    await p.update({ destino });
-    return cobrar(p, 'DESTINO');
-  }
-  if (!(await mover(p, 'DESTINO', 'REVISAO', { destino, motivo }))) return false;
-  await dizer(p, (x, l) => zap.texto(x, l.revisao(p.id)));
-  await avisos().cartao(p);
-  return true;
+  await p.update({ destino });
+  return cobrar(p, 'DESTINO');
 }
 
 function codigoPix(p) {

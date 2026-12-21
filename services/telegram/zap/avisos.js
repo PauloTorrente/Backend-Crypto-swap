@@ -22,6 +22,8 @@ const botaoLigar = (c, texto = '🔗 Ligar ao KYC') => ({ inline_keyboard: [[b(t
 function teclado(p, c) {
   const x = [];
   if (p.status === 'REVISAO') x.push([c.kyc_id ? b('✅ Aprovar e cobrar', 'ok', p.id) : b('🔗 Ligar ao KYC', 'lig', c.id)]);
+  // kyc demorando: aprova com o nome do contato e liga ao kyc depois
+  if (p.status === 'REVISAO' && (!c.kyc_id || /não respondeu/.test(p.motivo || ''))) x.push([b('⚡ Aprovar com o nome do contato', 'okn', p.id)]);
   if (p.status === 'PAGAR' && p.recebe === 'BRL') x.push([b('✅ O Pix caiu na conta', 'rec', p.id)]);
   if (p.status === 'RECEBIDO') x.push([p.recebe === 'BOB' ? b('💸 Enviar Pix', 'pix', p.id) : b('✅ Já enviei os bolivianos', 'env', p.id)]);
   if (['REVISAO', 'PAGAR'].includes(p.status)) x.push([b('🚫 Cancelar pedido', 'no', p.id)]);
@@ -58,4 +60,4 @@ const duvida = (c, texto) =>
   broadcast(`❓ <b>Contato da agenda não bate com o KYC</b>\n${quem(c)}\nAgenda: ${esc(c.agenda)}\n${curto(texto)}`, botaoLigar(c, '🔗 Escolher o código'));
 const numeroNovo = (c) => broadcast(`🆕 <b>Número novo no WhatsApp</b>\n${quem(c)}\nQual é o código dele no KYC?`, botaoLigar(c));
 
-module.exports = { quem, cartao, chamou, erro, falhou, duvida, numeroNovo };
+module.exports = { quem, botaoLigar, cartao, chamou, erro, falhou, duvida, numeroNovo };
