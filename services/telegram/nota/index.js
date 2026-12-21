@@ -37,7 +37,7 @@ async function pickPix(ctx, text) {
   const periodo = dia ? `de ${dia.txt}` : `dos últimos ${DAYS} dias`;
   const withNota = (await Nota.findAll({
     where: { ambiente: nfse.AMBIENTE, status: ['processando', 'autorizado'] }, attributes: ['pix_order_id'], raw: true,
-  })).map((n) => n.pix_order_id);
+  })).map((n) => n.pix_order_id).filter(Boolean); // avulsa nao tem pix, e o null no NOT IN zerava a lista
   const list = await PixOrder.findAll({
     where: { status: 'SENT', createdAt: { [Op.gte]: since, ...(dia && { [Op.lt]: dia.fim }) }, ...(withNota.length && { id: { [Op.notIn]: withNota } }) },
     order: [['createdAt', 'DESC']],
