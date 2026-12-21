@@ -121,7 +121,8 @@ async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer: 
   if (!salvo) await broadcast(`🚨 <b>O Pix ${id} SAIU mas não ficou salvo no banco.</b> Não mande de novo.`);
   if (order.bob_amount) await registerCambio(order, edit, r);
   const nota = require('../nota'); // aqui dentro pra nao dar require circular
-  if (nota.configured()) {
+  const auto = await require('../nota/auto').autoNota({ order, chatId, name, api }).catch((err) => console.error('⚠️ Nota automática:', err.message));
+  if (!auto && nota.configured()) {
     await api('sendMessage', { chat_id: chatId, text: '🧾 Emitir nota fiscal deste Pix?', reply_markup: nota.offerButton(order.id) })
       .catch((err) => console.error('⚠️ Oferta de nota:', err.message));
   }

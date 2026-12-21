@@ -44,12 +44,14 @@ async function pickPix(ctx, text) {
     limit: dia ? 30 : 15,
   });
   const s = begin(ctx.chatId, 'nota', 'pick', { ids: list.map((o) => o.id), dia: dia && dia.ini });
-  const avulsa = [btn(s, '📝 Nota avulsa (Pix fora da GOWD)', 'avulsa')];
-  if (!list.length) return ask(ctx, `✅ Todos os Pix ${periodo} já têm nota.`, [avulsa, cancelRow(s)]);
+  const avulsa = [btn(s, '📝 Pix enviado fora da GOWD', 'avulsa')];
+  const recebido = [btn(s, '📥 Pix recebido (pagamos em Bs)', 'recebido')];
+  if (!list.length) return ask(ctx, `✅ Todos os Pix ${periodo} já têm nota.`, [avulsa, recebido, cancelRow(s)]);
   const label = (o) => `${when(o.createdAt)} · ${fmt.money(o.amount)} · ${o.client_name || o.receiver_name || o.pix_key}`;
   return ask(ctx, `🧾 <b>Emitir nota de qual Pix?</b> (${periodo}, sem nota)\n<i>Outro dia: /nota 05/12</i>`, [
     ...list.map((o, i) => [btn(s, label(o).slice(0, 60), 'pick', i)]),
     avulsa,
+    recebido,
     cancelRow(s),
   ]);
 }

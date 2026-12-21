@@ -24,4 +24,17 @@ async function ultimas24h() {
   return { BOB: serie('BOB'), BRL: serie('BRL') };
 }
 
-module.exports = { ultimas24h };
+// media do usdt em brl e bob na hora pedida (ultima leitura ate 30 min antes)
+async function precoEm(t) {
+  const [r] = await sequelize.query(
+    `SELECT prices FROM pair_rate_history
+      WHERE created_at <= CAST(:t AS timestamptz) AND created_at > CAST(:t AS timestamptz) - interval '30 minutes' AND prices IS NOT NULL
+      ORDER BY created_at DESC LIMIT 1`,
+    { replacements: { t: t.toISOString() }, type: QueryTypes.SELECT }
+  );
+  const BRL = r && media(r.prices.BRL);
+  const BOB = r && media(r.prices.BOB);
+  return BRL && BOB ? { BRL, BOB } : null;
+}
+
+module.exports = { ultimas24h, precoEm };

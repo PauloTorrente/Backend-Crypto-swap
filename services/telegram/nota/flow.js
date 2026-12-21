@@ -116,7 +116,9 @@ async function notaButton(ctx, s, action, arg) {
     return emitNota(ctx, d);
   }
   if (action === 'pick' && s.step === 'pick') return startNota(ctx, s.data.ids[Number(arg)]);
-  if (action === 'avulsa' && s.step === 'pick') return nfse.configured() ? avulsa.start(ctx, s.data.dia) : notConfigured(ctx);
+  if (['avulsa', 'recebido'].includes(action) && s.step === 'pick') {
+    return nfse.configured() ? avulsa.start(ctx, s.data.dia, action === 'recebido' ? 'recebido' : 'enviado') : notConfigured(ctx);
+  }
 }
 
 // botao de cancelar uma nota autorizada: pede o motivo
@@ -128,4 +130,4 @@ async function startCancel(ctx, notaId) {
   return ask(ctx, `🚫 Cancelar a nota <b>${esc(nota.numero)}</b> (${esc(fmt.money(nota.valor))})?\nManda o <b>motivo</b> do cancelamento:`, [cancelRow(s)]);
 }
 
-module.exports = { startNota, notaText, notaButton, startCancel, current, when, notConfigured };
+module.exports = { startNota, notaText, notaButton, startCancel, current, when, notConfigured, askDoc, validDoc };
