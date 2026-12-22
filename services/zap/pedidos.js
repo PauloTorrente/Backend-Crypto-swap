@@ -56,6 +56,7 @@ async function definirDestino(p, destino) {
     if (!(await mover(p, 'DESTINO', 'RECEBIDO', { destino: { ...destino, credito: true }, por: 'crédito pago antes' }))) return false;
     await dizer(p, (c, l) => zap.texto(c, l.cred.pagando(credito.reais(p.brl))));
     await avisos().cartao(p);
+    require('../telegram/zap/auto').tentar(p).catch((err) => console.error(`⚠️ Pix automático #${p.id}:`, err.message)); // ate R$1000 sai sem authenticator
     return true;
   }
   if (cred) {
