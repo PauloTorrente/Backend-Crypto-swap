@@ -5,7 +5,13 @@ const banco = require('./banco');
 
 const URL = (process.env.ROBO_URL || 'https://backend-crypto-swap.onrender.com').replace(/\/$/, '');
 const TOKEN = process.env.ROBO_TOKEN;
-const log = (...x) => console.log(new Date().toLocaleTimeString('pt-BR'), ...x);
+const LOG = process.env.ROBO_LOG || 'C:/DonJuan/tools/robo-baneco.log';
+// mostra na janela e guarda no arquivo, pra ver depois o que aconteceu
+function log(...x) {
+  const linha = `${new Date().toLocaleString('pt-BR')} ${x.join(' ')}`;
+  console.log(linha);
+  require('fs').appendFile(LOG, `${linha}\n`, () => {});
+}
 
 async function api(metodo, caminho, corpo) {
   const res = await fetch(`${URL}/api/robo${caminho}`, {
