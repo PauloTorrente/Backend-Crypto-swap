@@ -5,6 +5,7 @@ const contatos = require('./contatos');
 const pedidos = require('./pedidos');
 const { guardar, atual, limpar } = require('./sessao');
 const { pedirDestino, lerDestino } = require('./destino');
+const mordomo = require('./mordomo');
 const estado = require('../telegram/taxa/estado');
 const pix = require('../telegram/pix');
 const kyc = require('../telegram/kyc.client');
@@ -126,6 +127,10 @@ async function receber(c, m) {
   const p = await pedidos.aberto(c);
   const [acao, id] = String(m.botao || '').split(':');
   if (['mesmo', 'nova', 'certo', 'cancelar'].includes(acao)) return botaoPedido(c, p, acao, id);
+  if (!p || (p.destino && p.destino.credito)) { // cliente com credito pode mandar varios pix seguidos
+    const r = await mordomo.receber(c, m, texto);
+    if (r !== undefined) return r;
+  }
   if (p && p.status === 'DESTINO' && s.passo === 'destino' && !m.botao && !pediuMenu) return lerDestino(c, p, m, texto);
   if (p) return emAndamento(c, p);
   const moeda = acao === 'bob' || acao === 'brl' ? acao.toUpperCase() : acao === 'outro' ? s.recebe : !m.botao && moedaEscrita(texto);

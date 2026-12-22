@@ -54,7 +54,7 @@ async function definirDestino(p, destino) {
   const cred = await credito.conferir(await contatoDe(p), p);
   if (cred && cred.cabe) {
     if (!(await mover(p, 'DESTINO', 'RECEBIDO', { destino: { ...destino, credito: true }, por: 'crédito pago antes' }))) return false;
-    await dizer(p, (c, l, r) => zap.texto(c, l.recebido(r)));
+    await dizer(p, (c, l) => zap.texto(c, l.cred.pagando(credito.reais(p.brl))));
     await avisos().cartao(p);
     return true;
   }
@@ -111,7 +111,8 @@ async function recebido(p, por) {
 
 async function concluir(p, por) {
   if (!(await mover(p, 'RECEBIDO', 'CONCLUIDO', { por }))) return false;
-  await dizer(p, (c, l, r) => zap.texto(c, l.concluido(r)));
+  const saldo = p.destino && p.destino.credito && (await credito.saldoDe(await contatoDe(p)));
+  await dizer(p, (c, l, r) => zap.texto(c, l.concluido(r) + (saldo ? `\n\n${l.cred.saldo(credito.reais(saldo.resta))}` : '')));
   await avisos().cartao(p);
   return true;
 }

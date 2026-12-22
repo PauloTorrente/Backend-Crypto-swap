@@ -41,7 +41,7 @@ function doCodigo(texto) {
   if (r.error) return { erro: 'invalido' };
   if (!r.q.key) return { erro: 'dinamico' };
   const k = pix.parseKey(r.q.key);
-  return k ? { chave: k.key, tipo: k.type, nome: r.q.name || '' } : { erro: 'invalido' };
+  return k ? { chave: k.key, tipo: k.type, nome: r.q.name || '', valor: r.q.amount > 0 ? r.q.amount : null } : { erro: 'invalido' };
 }
 
 function daFoto(buf) {

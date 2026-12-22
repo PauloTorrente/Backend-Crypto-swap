@@ -1,30 +1,62 @@
-// cliente que ja mandou o dinheiro antes: WHATSAPP_CREDITO="59173345202:10000" = pode pedir ate R$10 mil por dia sem pagar QR
-const { Op } = require('sequelize');
-const { Pedido } = require('./contatos');
+// cliente que manda o dinheiro antes: saldo em reais que vai baixando ate renovar no telegram (/credito)
+const { DataTypes, Op } = require('sequelize');
+const sequelize = require('../../config/database');
+const { Contato, Pedido } = require('./contatos');
+const Config = sequelize.models.TelegramConfig || require('../../api/telegram/config.model')(sequelize, DataTypes);
 
-function creditoDe(tel) {
-  const l = (process.env.WHATSAPP_CREDITO || '').split(',').map((x) => x.split(':'))
-    .find(([n]) => n && n.replace(/\D/g, '').length >= 8 && String(tel || '').replace(/\D/g, '').endsWith(n.replace(/\D/g, '').slice(-8)));
-  return l ? Number(l[1]) || 0 : null;
+const fim = (tel) => String(tel || '').replace(/\D/g, '').slice(-8);
+const chave = (tel) => `zap_credito:${fim(tel)}`;
+const reais = (v) => `R$ ${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+async function ler(tel) {
+  if (fim(tel).length < 8) return null;
+  const r = await Config.findByPk(chave(tel)).catch(() => null);
+  try { return r ? JSON.parse(r.valor) : null; } catch { return null; }
 }
 
-// quanto ja usou hoje (dia de la paz/campo grande, utc-4)
-async function usadoHoje(c) {
-  const ini = new Date(Date.now() - 4 * 3600000);
-  ini.setUTCHours(0, 0, 0, 0);
+// null = cliente sem credito; { total, resta, trato }
+async function saldoDe(c) {
+  const cfg = await ler(c.telefone);
+  if (!cfg) return null;
   const lista = await Pedido.findAll({
-    where: { contato_id: c.id, status: ['RECEBIDO', 'CONCLUIDO'], createdAt: { [Op.gte]: new Date(ini.getTime() + 4 * 3600000) } },
+    where: { contato_id: c.id, status: ['RECEBIDO', 'CONCLUIDO'], createdAt: { [Op.gte]: new Date(cfg.desde) } },
     attributes: ['brl', 'destino'], raw: true,
   });
-  return lista.filter((p) => p.destino && p.destino.credito).reduce((s, p) => s + Number(p.brl), 0);
+  const usado = lista.filter((p) => p.destino && p.destino.credito).reduce((s, p) => s + Number(p.brl), 0);
+  return { total: cfg.total, resta: Math.round((cfg.total - usado) * 100) / 100, trato: cfg.trato || '' };
 }
 
-// null = cliente sem credito (fluxo normal); { cabe, resta } = tem credito
+// null = fluxo normal; { cabe, resta } = cliente com credito
 async function conferir(c, p) {
-  const total = creditoDe(c.telefone);
-  if (total === null || p.recebe !== 'BOB') return null;
-  const resta = Math.round((total - (await usadoHoje(c))) * 100) / 100;
-  return { cabe: Number(p.brl) <= resta, resta };
+  const s = p.recebe === 'BOB' ? await saldoDe(c) : null;
+  return s && { cabe: Number(p.brl) <= s.resta, resta: s.resta };
 }
 
-module.exports = { creditoDe, usadoHoje, conferir };
+// /credito -> lista ; /credito 59173345202 10000 [Sr. Javier] -> renova (zera o usado e comeca de novo)
+async function comando(ctx, text) {
+  await Config.sync();
+  const [, tel, valor, ...trato] = text.trim().split(/\s+/);
+  if (!tel) {
+    const lista = await Config.findAll({ where: { chave: { [Op.like]: 'zap_credito:%' } } });
+    const linhas = [];
+    for (const r of lista) {
+      const c = await Contato.findOne({ where: { telefone: { [Op.like]: `%${r.chave.split(':')[1]}` } } });
+      const s = c && (await saldoDe(c));
+      const cfg = JSON.parse(r.valor);
+      linhas.push(`• ${cfg.trato || (c && (c.kyc_nome || c.perfil)) || r.chave.split(':')[1]}: ${s ? reais(s.resta) : '?'} de ${reais(cfg.total)}`);
+    }
+    return ctx.sendTo(ctx.chatId, `💳 <b>Crédito pré-pago no WhatsApp</b>\n${linhas.join('\n') || 'Ninguém com crédito.'}\n\nRenovar: <code>/credito 59173345202 10000 Sr. Javier</code>\nTirar: <code>/credito 59173345202 0</code>`);
+  }
+  const v = Number(String(valor || '').replace(/\./g, '').replace(',', '.'));
+  if (fim(tel).length < 8 || !(v >= 0)) return ctx.sendTo(ctx.chatId, '❌ Use: <code>/credito 59173345202 10000 Sr. Javier</code>');
+  if (v === 0) {
+    await Config.destroy({ where: { chave: chave(tel) } });
+    return ctx.sendTo(ctx.chatId, `🗑 Crédito do ${fim(tel)} retirado. Ele volta pro fluxo normal (paga o QR).`);
+  }
+  const velho = await ler(tel);
+  const nome = trato.join(' ').slice(0, 40) || (velho && velho.trato) || '';
+  await Config.upsert({ chave: chave(tel), valor: JSON.stringify({ total: v, desde: new Date().toISOString(), trato: nome }), por: ctx.name });
+  return ctx.sendTo(ctx.chatId, `✅ Crédito do ${fim(tel)}${nome ? ` (${nome})` : ''} renovado: <b>${reais(v)}</b>, por ${ctx.name}.`);
+}
+
+module.exports = { saldoDe, conferir, comando, reais };
