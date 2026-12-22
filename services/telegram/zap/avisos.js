@@ -9,6 +9,7 @@ const TITULO = {
   REVISAO: '🔎 <b>Pedido para conferir</b>',
   PAGAR: '⏳ <b>Esperando o cliente pagar</b>',
   RECEBIDO: '💰 <b>Dinheiro recebido, falta enviar</b>',
+  PAGANDO: '🤖 <b>Robô pagando os bolivianos</b>',
   CONCLUIDO: '✅ <b>Pedido concluído</b>',
   CANCELADO: '🚫 <b>Pedido cancelado</b>',
   EXPIRADO: '⌛ <b>Pedido venceu sem pagamento</b>',
@@ -26,6 +27,9 @@ function teclado(p, c) {
   if (p.status === 'REVISAO' && (!c.kyc_id || /não respondeu/.test(p.motivo || ''))) x.push([b('⚡ Aprovar com o nome do contato', 'okn', p.id)]);
   if (p.status === 'PAGAR' && p.recebe === 'BRL') x.push([b('✅ O Pix caiu na conta', 'rec', p.id)]);
   if (p.status === 'RECEBIDO') x.push([p.recebe === 'BOB' ? b('💸 Enviar Pix', 'pix', p.id) : b('✅ Já enviei os bolivianos', 'env', p.id)]);
+  const robo = require('../../zap/robo'); // acima do teto ou depois de falhar, o robo so paga com esse botao
+  if (p.status === 'RECEBIDO' && p.recebe === 'BRL' && p.destino && p.destino.foto && !robo.serve(p)) x.push([b('🤖 Robô pagar', 'rob', p.id)]);
+  if (p.status === 'PAGANDO') x.push([b('✅ Já enviei os bolivianos', 'env', p.id)]);
   if (['REVISAO', 'PAGAR'].includes(p.status)) x.push([b('🚫 Cancelar pedido', 'no', p.id)]);
   return x.length ? { inline_keyboard: x } : undefined;
 }

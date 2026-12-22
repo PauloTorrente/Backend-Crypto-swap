@@ -10,7 +10,7 @@ const credito = require('./credito');
 const avisos = () => require('../telegram/zap'); // tarde pra nao dar require circular
 
 const MINUTOS = Number(process.env.WHATSAPP_PEDIDO_MINUTOS || 60); // tempo pra pagar, o cambio fica travado
-const ABERTOS = ['DESTINO', 'REVISAO', 'PAGAR', 'RECEBIDO', 'DIVERGENTE'];
+const ABERTOS = ['DESTINO', 'REVISAO', 'PAGAR', 'RECEBIDO', 'PAGANDO', 'DIVERGENTE'];
 
 // so muda se ainda estiver no estado esperado, assim 2 cliques nao passam
 async function mover(p, de, para, campos = {}) {
@@ -111,7 +111,7 @@ async function recebido(p, por) {
 }
 
 async function concluir(p, por) {
-  if (!(await mover(p, 'RECEBIDO', 'CONCLUIDO', { por }))) return false;
+  if (!(await mover(p, ['RECEBIDO', 'PAGANDO'], 'CONCLUIDO', { por }))) return false;
   const saldo = p.destino && p.destino.credito && (await credito.saldoDe(await contatoDe(p)));
   await dizer(p, (c, l, r) => zap.texto(c, l.concluido(r) + (saldo ? `\n\n${l.cred.saldo(credito.reais(saldo.resta))}` : '')));
   await avisos().cartao(p);

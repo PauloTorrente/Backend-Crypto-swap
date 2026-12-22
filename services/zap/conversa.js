@@ -16,8 +16,8 @@ function menu(c) {
   const l = t.de(c);
   const nome = String(c.kyc_nome || c.perfil || '').trim().split(/\s+/)[0];
   const bonito = nome && nome[0].toUpperCase() + nome.slice(1).toLowerCase();
-  // ['brl', 'BRL ➡️ BOB'] desligado ate ter api do banco pra mandar os bolivianos sozinho
-  return zap.botoes(c, l.ola(c, bonito), [['bob', 'BOB ➡️ BRL'], ['humano', l.humano]]);
+  const brl = process.env.WHATSAPP_BRL_BOB === '1' ? [['brl', 'BRL ➡️ BOB']] : []; // liga quando o robo do banco estiver rodando
+  return zap.botoes(c, l.ola(c, bonito), [['bob', 'BOB ➡️ BRL'], ...brl, ['humano', l.humano]]);
 }
 
 async function humano(c, motivo) {
@@ -134,7 +134,7 @@ async function receber(c, m) {
   if (p && p.status === 'DESTINO' && s.passo === 'destino' && !m.botao && !pediuMenu) return lerDestino(c, p, m, texto);
   if (p) return emAndamento(c, p);
   const moeda = acao === 'bob' || acao === 'brl' ? acao.toUpperCase() : acao === 'outro' ? s.recebe : !m.botao && moedaEscrita(texto);
-  if (moeda === 'BRL') return humano(c, 'quer BRL ➡️ BOB (desligado no bot, atender na mão)');
+  if (moeda === 'BRL' && process.env.WHATSAPP_BRL_BOB !== '1') return humano(c, 'quer BRL ➡️ BOB (desligado no bot, atender na mão)');
   if (moeda) {
     guardar(c, { passo: 'valor', recebe: moeda });
     return zap.texto(c, t.de(c).quanto(moeda));

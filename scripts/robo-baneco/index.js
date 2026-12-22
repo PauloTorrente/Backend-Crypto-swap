@@ -1,0 +1,62 @@
+// robo que paga os bolivianos dos pedidos do whatsapp pelo app do Banco Economico no celular. Rodar: npm run robo
+require('dotenv').config({ path: require('path').join(__dirname, '../../.env') });
+const a = require('./adb');
+const banco = require('./banco');
+
+const URL = (process.env.ROBO_URL || 'https://backend-crypto-swap.onrender.com').replace(/\/$/, '');
+const TOKEN = process.env.ROBO_TOKEN;
+const log = (...x) => console.log(new Date().toLocaleTimeString('pt-BR'), ...x);
+
+async function api(metodo, caminho, corpo) {
+  const res = await fetch(`${URL}/api/robo${caminho}`, {
+    method: metodo,
+    headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
+    body: corpo ? JSON.stringify(corpo) : undefined,
+    signal: AbortSignal.timeout(60000),
+  });
+  if (!res.ok) throw new Error(`servidor ${res.status} em ${caminho}`);
+  return (await res.json()).r;
+}
+const alerta = (texto) => api('POST', '/alerta', { texto }).catch((err) => log('⚠️ alerta:', err.message));
+
+async function umPedido(p) {
+  if (!(await api('POST', `/${p.id}/pegar`))) return log(`#${p.id} já foi pego`);
+  log(`#${p.id}: pagando Bs ${p.bob.toFixed(2)}`);
+  try {
+    const s = await banco.saldo();
+    if (s !== null && s < p.bob) {
+      await alerta(`Saldo da DON JUAN (Bs ${s.toFixed(2)}) não dá para o pedido #${p.id} (Bs ${p.bob.toFixed(2)}). Coloque saldo e toque em "🤖 Robô pagar".`);
+      throw new banco.Seguro(`sem saldo (Bs ${s.toFixed(2)})`);
+    }
+    const r = await banco.pagarQr(p);
+    log(`#${p.id}: ✅ pago, trx ${r.transacao}`);
+    await api('POST', `/${p.id}/pago`, r);
+  } catch (err) {
+    const incerto = err instanceof banco.Incerto;
+    log(`#${p.id}: ${incerto ? '🚨 INCERTO' : '❌ não pagou'}: ${err.message}`);
+    await api('POST', `/${p.id}/falhou`, { motivo: err.message, incerto }).catch((e) => log('⚠️ falhou:', e.message));
+    if (/deslogou/.test(err.message)) await alerta('O app do banco deslogou. Entre no celular (código e clave) para o robô voltar a pagar.');
+  }
+}
+
+let toque = 0;
+async function ciclo() {
+  if (Date.now() - toque > 120000) { toque = Date.now(); await banco.manterVivo().catch(() => {}); } // mesmo com o servidor fora
+  const p = await api('GET', '/proximo');
+  if (p) {
+    if (!(await banco.naFrente())) { await banco.abrir(); await a.espera(5000); } // tem pedido: traz o app pra frente
+    if (!(await banco.logado())) return alerta('O app do banco deslogou e tem pedido esperando. Entre no celular (código e clave).');
+    return umPedido(p);
+  }
+  return null;
+}
+
+(async () => {
+  if (!TOKEN) { console.error('Falta ROBO_TOKEN no .env'); process.exit(1); }
+  await a.adb(['get-state']).catch(() => { console.error('Celular não conectado no adb'); process.exit(1); });
+  log(`🤖 robô do Banco Económico ligado (${URL})`);
+  for (;;) {
+    try { await ciclo(); } catch (err) { log('⚠️', err.message); }
+    await a.espera(15000);
+  }
+})();

@@ -14,6 +14,7 @@ router.use('/conciliacion', exigirAdmin, require('./conciliacion/conciliacion.ro
 // webhooks: cada um confere a propria assinatura
 router.use('/qrsimple', require('./cobros/cobros.router'));
 router.use('/whatsapp', require('./whatsapp/whatsapp.router'));
+router.use('/robo', require('./robo/robo.router')); // robo do celular, token proprio
 router.use('/', require('./telegram/telegram.router'));
 
 module.exports = router;

@@ -100,7 +100,8 @@ const ACOES = {
   no: { vale: (p) => ['REVISAO', 'PAGAR'].includes(p.status), faz: (ctx, p) => pedidos.encerrar(p, 'CANCELADO', ctx.name) },
   rec: { vale: (p) => p.status === 'PAGAR' && p.recebe === 'BRL', faz: (ctx, p) => pedidos.recebido(p, ctx.name) },
   pix: { vale: (p) => p.status === 'RECEBIDO' && p.recebe === 'BOB', faz: enviarPix },
-  env: { vale: (p) => p.status === 'RECEBIDO' && p.recebe === 'BRL', faz: enviado },
+  env: { vale: (p) => ['RECEBIDO', 'PAGANDO'].includes(p.status) && p.recebe === 'BRL', faz: enviado },
+  rob: { vale: (p) => p.status === 'RECEBIDO' && p.recebe === 'BRL', faz: (ctx, p) => require('../../zap/robo').liberar(p, ctx.name) },
 };
 
 async function handleCallback(ctx, cb) {
@@ -134,4 +135,4 @@ async function handleCallback(ctx, cb) {
   }
 }
 
-module.exports = { ...avisos, zapText, handleCallback };
+module.exports = { ...avisos, zapText, handleCallback, enviado };

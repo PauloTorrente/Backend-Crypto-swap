@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node index.js",
     "dev": "nodemon index.js",
-    "aprovar": "node scripts/aprovar.js"
+    "aprovar": "node scripts/aprovar.js",
+    "robo": "node scripts/robo-baneco/index.js"
   },
   "keywords": [],
   "author": "Torrente",
