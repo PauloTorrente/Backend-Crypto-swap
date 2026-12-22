@@ -6,6 +6,7 @@ const baneco = require('../baneco.service');
 const cobros = require('../telegram/cobro/store');
 const pix = require('../telegram/pix');
 const { Contato, Pedido, ensure } = require('./contatos');
+const credito = require('./credito');
 const avisos = () => require('../telegram/zap'); // tarde pra nao dar require circular
 
 const MINUTOS = Number(process.env.WHATSAPP_PEDIDO_MINUTOS || 60); // tempo pra pagar, o cambio fica travado
@@ -48,8 +49,21 @@ async function destinoSalvo(c, recebe) {
 const oculto = (x) => (String(x).includes('@') ? String(x).replace(/^(.{2}).*@/, '$1•••@') : `•••${String(x).slice(-4)}`);
 const mostrarDestino = (d) => (d.chave ? `Pix ${oculto(d.chave)}` : d.texto.replace(/\d[\d-]{4,}/g, oculto));
 
-// cobra direto, sem esperar o kyc
+// cobra direto, sem esperar o kyc; quem ja pagou antes (credito) pula o QR
 async function definirDestino(p, destino) {
+  const cred = await credito.conferir(await contatoDe(p), p);
+  if (cred && cred.cabe) {
+    if (!(await mover(p, 'DESTINO', 'RECEBIDO', { destino: { ...destino, credito: true }, por: 'crédito pago antes' }))) return false;
+    await dizer(p, (c, l, r) => zap.texto(c, l.recebido(r)));
+    await avisos().cartao(p);
+    return true;
+  }
+  if (cred) {
+    if (!(await mover(p, 'DESTINO', 'REVISAO', { destino, motivo: `passou do crédito pago antes: resta R$ ${cred.resta.toFixed(2)} hoje` }))) return false;
+    await dizer(p, (x, l) => zap.texto(x, l.revisao(p.id)));
+    await avisos().cartao(p);
+    return true;
+  }
   await p.update({ destino });
   return cobrar(p, 'DESTINO');
 }

@@ -3,6 +3,7 @@ const zap = require('./api');
 const t = require('./textos');
 const pedidos = require('./pedidos');
 const pix = require('../telegram/pix');
+const qr = require('./qr');
 const { guardar, limpar } = require('./sessao');
 
 const FOTO_MAX = 3 * 1024 * 1024;
@@ -21,12 +22,21 @@ async function lerDestino(c, p, m, texto) {
     limpar(c);
     return pedidos.definirDestino(p, { foto: foto.toString('base64') });
   }
-  const k = p.recebe === 'BOB' && pix.parseKey(texto);
-  const dados = texto.replace(/\s+/g, ' ').slice(0, 200);
-  const d = k ? { chave: k.key, tipo: k.type } : p.recebe === 'BRL' && /\d{5}/.test(dados.replace(/[-. ]/g, '')) && /[a-zà-ú]{3}/i.test(dados) ? { texto: dados } : null;
+  // cliente preguicoso manda foto do qr pix ou o copia e cola
+  const doQr = p.recebe === 'BOB' && (m.foto ? await lerFoto(m.foto) : qr.doCodigo(texto));
+  if (doQr && doQr.erro) return zap.texto(c, l.qrRuim[doQr.erro]);
+  const k = p.recebe === 'BOB' && !doQr && pix.parseKey(texto);
+  const dados = String(texto || '').replace(/\s+/g, ' ').slice(0, 200);
+  const d = doQr ? { chave: doQr.chave, tipo: doQr.tipo, nome: doQr.nome } : k ? { chave: k.key, tipo: k.type }
+    : p.recebe === 'BRL' && /\d{5}/.test(dados.replace(/[-. ]/g, '')) && /[a-zà-ú]{3}/i.test(dados) ? { texto: dados } : null;
   if (!d) return zap.texto(c, l.destinoRuim[p.recebe]);
   guardar(c, { passo: 'destino', destino: d });
-  return zap.botoes(c, l.destinoCerto(d.chave || d.texto), [[`certo:${p.id}`, l.certo], [`nova:${p.id}`, l.corrigir], [`cancelar:${p.id}`, l.cancelar]]);
+  return zap.botoes(c, l.destinoCerto(d.chave ? `${d.chave}${d.nome ? ` (${d.nome})` : ''}` : d.texto), [[`certo:${p.id}`, l.certo], [`nova:${p.id}`, l.corrigir], [`cancelar:${p.id}`, l.cancelar]]);
+}
+
+async function lerFoto(id) {
+  const foto = await zap.baixar(id);
+  return foto.length > FOTO_MAX * 3 ? { erro: 'ilegivel' } : qr.daFoto(foto);
 }
 
 module.exports = { pedirDestino, lerDestino };

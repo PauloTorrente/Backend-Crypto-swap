@@ -1,0 +1,54 @@
+// le o QR de pix da foto (ou o copia e cola escrito) e devolve a chave pra mandar o pix
+const jsQR = require('jsqr');
+const jpeg = require('jpeg-js');
+const { PNG } = require('pngjs');
+const brcode = require('../pix.brcode');
+const pix = require('../telegram/pix/parse');
+
+function pixels(buf) {
+  if (buf[0] === 0x89 && buf[1] === 0x50) {
+    const p = PNG.sync.read(buf);
+    return { data: new Uint8ClampedArray(p.data), width: p.width, height: p.height };
+  }
+  const j = jpeg.decode(buf, { useTArray: true, maxResolutionInMP: 50, maxMemoryUsageInMB: 512 });
+  return { data: new Uint8ClampedArray(j.data), width: j.width, height: j.height };
+}
+
+// metade do tamanho, ajuda quando a foto e grande ou meio tremida
+function reduzir({ data, width, height }) {
+  const w = width >> 1, h = height >> 1, out = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = ((y * 2) * width + x * 2) * 4, o = (y * w + x) * 4;
+    for (let k = 0; k < 4; k++) out[o + k] = data[i + k];
+  }
+  return { data: out, width: w, height: h };
+}
+
+function textoDaFoto(buf) {
+  let img = pixels(buf);
+  for (let i = 0; i < 3 && img.width > 200; i++, img = reduzir(img)) {
+    const r = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
+    if (r && r.data) return r.data;
+  }
+  return null;
+}
+
+// { chave, tipo, nome } ou { erro } ; so serve qr com chave (o dinamico so tem link do banco que cobra)
+function doCodigo(texto) {
+  const q = brcode.extract(texto || '');
+  if (!q) return null;
+  const r = pix.parseCopiaECola(q.code);
+  if (r.error) return { erro: 'invalido' };
+  if (!r.q.key) return { erro: 'dinamico' };
+  const k = pix.parseKey(r.q.key);
+  return k ? { chave: k.key, tipo: k.type, nome: r.q.name || '' } : { erro: 'invalido' };
+}
+
+function daFoto(buf) {
+  let texto;
+  try { texto = textoDaFoto(buf); } catch { return { erro: 'ilegivel' }; }
+  if (!texto) return { erro: 'ilegivel' };
+  return doCodigo(texto) || { erro: 'naopix' };
+}
+
+module.exports = { daFoto, doCodigo };
