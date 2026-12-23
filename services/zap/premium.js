@@ -23,6 +23,9 @@ function taxas(mid) {
   return { BOB_BRL, BRL_BOB: BOB_BRL - DIFERENCA(), premium: true };
 }
 
+// brl->bob no whatsapp: ligado pra todos com WHATSAPP_BRL_BOB=1, premium sempre
+const brlBob = async (c) => process.env.WHATSAPP_BRL_BOB === '1' || Boolean(await ler(c && c.telefone));
+
 // null = cliente normal
 async function taxasDe(c) {
   if (!(await ler(c && c.telefone))) return null;
@@ -38,14 +41,21 @@ async function cambioSeguro(c, recebe) {
   return lucro < semaforo.MIN() - 1e-6 ? [null, 'sinal vermelho, o lucro do câmbio em uso caiu demais: veja /taxa'] : [uso, null];
 }
 
+// [{ tel, nome }] dos premium cadastrados
+async function listar() {
+  await Config.sync();
+  const lista = await Config.findAll({ where: { chave: { [Op.like]: 'zap_premium:%' } } });
+  return lista.map((r) => ({ tel: r.chave.split(':')[1], nome: JSON.parse(r.valor).nome || r.chave.split(':')[1] }));
+}
+
 // /premium -> lista ; /premium 59177069073 Samuel Lazarte -> cadastra ; /premium 59177069073 off -> tira
 async function comando(ctx, text) {
   await Config.sync();
   const [, tel, ...resto] = text.trim().split(/\s+/);
   if (!tel) {
-    const lista = await Config.findAll({ where: { chave: { [Op.like]: 'zap_premium:%' } } });
+    const lista = await listar();
     const x = taxas((await estado.mercado()).mid);
-    const linhas = lista.map((r) => `• ${JSON.parse(r.valor).nome || ''} (${r.chave.split(':')[1]})`);
+    const linhas = lista.map((v) => `• ${v.nome} (${v.tel})`);
     return ctx.sendTo(ctx.chatId, `⭐ <b>Clientes premium</b>\n${linhas.join('\n') || 'Nenhum.'}\n\nCâmbio deles agora:\nBOB → BRL: <b>${n(x.BOB_BRL)}</b> (mercado + ${COMISSAO()})\nBRL → BOB: <b>${n(x.BRL_BOB)}</b> (${DIFERENCA()} abaixo)\n\nCadastrar: <code>/premium 59177069073 Samuel Lazarte</code>\nTirar: <code>/premium 59177069073 off</code>`);
   }
   if (fim(tel).length < 8) return ctx.sendTo(ctx.chatId, '❌ Use: <code>/premium 59177069073 Samuel Lazarte</code>');
@@ -58,4 +68,4 @@ async function comando(ctx, text) {
   return ctx.sendTo(ctx.chatId, `⭐ ${nome || fim(tel)} agora é premium, por ${ctx.name}.`);
 }
 
-module.exports = { taxas, taxasDe, cambioSeguro, comando };
+module.exports = { ler, listar, taxas, taxasDe, brlBob, cambioSeguro, comando };

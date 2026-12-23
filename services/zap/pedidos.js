@@ -28,10 +28,10 @@ async function criar(c, { recebe, bob, brl, taxa }) {
   return Pedido.create({ contato_id: c.id, recebe, bob, brl, taxa });
 }
 
-// avisa o cliente; se o whatsapp recusar (ex: passou 24h) a equipe fica sabendo
+// avisa o cliente (pedido do /pagarbob nao); se o whatsapp recusar a equipe fica sabendo
 async function dizer(p, fn) {
-  const c = await contatoDe(p);
-  try { await fn(c, t.de(c), t.resumo(p)); } catch (err) {
+  const c = !(p.destino && p.destino.telegram) && (await contatoDe(p));
+  try { if (c) await fn(c, t.de(c), t.resumo(p)); } catch (err) {
     console.error(`⚠️ WhatsApp pedido ${p.id}:`, err.message);
     await avisos().falhou(p, c, err.message);
   }

@@ -10,6 +10,7 @@ const cobro = () => require('../cobro');
 const taxa = () => require('../taxa');
 const zap = () => require('../zap');
 const comprovante = () => require('../comprovante');
+const pagarbob = () => require('../pagarbob');
 
 const friendly = (err) =>
   err instanceof kyc.KycError ? err.message : 'Erro inesperado: ' + String(err.message || err).slice(0, 150);
@@ -30,6 +31,9 @@ async function handleMessage(ctx, msg, text) {
       if (hasFile) await comprovante().compFile(ctx, s, msg);
       else if (text) await comprovante().compText(ctx, s, text);
       else await ask(ctx, 'Manda a planilha, ou use os botões.');
+    } else if (s.kind === 'pagarbob') {
+      if (hasFile) await pagarbob().foto(ctx, s, msg);
+      else if (text) await pagarbob().valor(ctx, s, text);
     } else if (s.kind === 'nota' && text) {
       await nota().notaText(ctx, s, text);
     } else if (s.kind === 'cobro' && text) {
@@ -69,6 +73,7 @@ async function handleCallback(ctx, cb) {
     if (s.kind === 'pix') return await pixButton(ctx, s, action, arg);
     if (s.kind === 'comprovante') return await comprovante().compButton(ctx, s, action, arg);
     if (s.kind === 'nota') return await nota().notaButton(ctx, s, action, arg);
+    if (s.kind === 'pagarbob') return await pagarbob().botao(ctx, s, action, arg);
     if (s.kind === 'cobro') return await cobro().cobroButton(ctx, s, action);
     if (s.kind === 'taxa') return await taxa().taxaButton(ctx, s, action);
     return await kycButton(ctx, s, action, arg);

@@ -7,17 +7,17 @@ const { guardar, atual, limpar } = require('./sessao');
 const { pedirDestino, lerDestino } = require('./destino');
 const mordomo = require('./mordomo');
 const estado = require('../telegram/taxa/estado');
-const { cambioSeguro } = require('./premium');
+const { cambioSeguro, brlBob } = require('./premium');
 const pix = require('../telegram/pix');
 const kyc = require('../telegram/kyc.client');
 const avisos = () => require('../telegram/zap'); // tarde pra nao dar require circular
 
-function menu(c) {
+async function menu(c) {
   guardar(c, {});
   const l = t.de(c);
   const nome = String(c.kyc_nome || c.perfil || '').trim().split(/\s+/)[0];
   const bonito = nome && nome[0].toUpperCase() + nome.slice(1).toLowerCase();
-  const brl = process.env.WHATSAPP_BRL_BOB === '1' ? [['brl', 'BRL ➡️ BOB']] : []; // liga quando o robo do banco estiver rodando
+  const brl = (await brlBob(c)) ? [['brl', 'BRL ➡️ BOB']] : []; // liga quando o robo do banco estiver rodando (premium ja tem)
   return zap.botoes(c, l.ola(c, bonito), [['bob', 'BOB ➡️ BRL'], ...brl, ['humano', l.humano]]);
 }
 
@@ -126,7 +126,7 @@ async function receber(c, m) {
   if (p && p.status === 'DESTINO' && s.passo === 'destino' && !m.botao && !pediuMenu) return lerDestino(c, p, m, texto);
   if (p) return emAndamento(c, p);
   const moeda = acao === 'bob' || acao === 'brl' ? acao.toUpperCase() : acao === 'outro' ? s.recebe : !m.botao && moedaEscrita(texto);
-  if (moeda === 'BRL' && process.env.WHATSAPP_BRL_BOB !== '1') return humano(c, 'quer BRL ➡️ BOB (desligado no bot, atender na mão)');
+  if (moeda === 'BRL' && !(await brlBob(c))) return humano(c, 'quer BRL ➡️ BOB (desligado no bot, atender na mão)');
   if (moeda) {
     guardar(c, { passo: 'valor', recebe: moeda });
     return zap.texto(c, t.de(c).quanto(moeda));
