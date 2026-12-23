@@ -113,7 +113,7 @@ async function recebido(p, por) {
   if (!(await mover(p, 'PAGAR', 'RECEBIDO', { por: por || 'Banco Económico', pix_em: null }))) return false;
   await dizer(p, (c, l, r) => zap.texto(c, l.recebido(r)));
   const auto = (await faixa.de(p).catch(() => 'totp')) === 'auto'; // ate 200 usdt o robo ou o pix sai sozinho
-  if (auto && p.recebe === 'BRL' && p.destino && p.destino.foto) await p.update({ destino: { ...p.destino, robo_ok: true } });
+  if (auto && p.recebe === 'BRL' && p.destino && p.destino.foto) await p.update({ destino: { ...p.destino, robo_ok: 'auto' } });
   await avisos().cartao(p);
   if (auto && p.recebe === 'BOB') require('../telegram/zap/auto').tentar(p).catch((err) => console.error(`⚠️ Pix automático #${p.id}:`, err.message));
   return true;

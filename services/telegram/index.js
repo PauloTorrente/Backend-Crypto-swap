@@ -93,6 +93,7 @@ async function handleUpdate(update) {
   if (/^\/usuarios\b/.test(text)) return listUsers(reply);
   if (/^\/noturno\b/.test(text)) return noturno.comando({ chatId, text, name, reply });
   if (/^\/credito\b/.test(text)) return require('../zap/credito').comando(ctx, text);
+  if (/^\/premium\b/.test(text)) return require('../zap/premium').comando(ctx, text);
   if (/^\/cobros\b/.test(text)) return cobro.listCobros(ctx);
   if (/^\/cobrar\b/.test(text)) return cobro.comando(ctx, text);
   if (/^\/extrato\b/.test(text)) return require('./movimentos').comando(ctx);
@@ -112,7 +113,7 @@ async function handleUpdate(update) {
   const cmd = commands[text.split(/[\s@]/)[0].toLowerCase()];
   if (cmd) return cmd({ chatId, text, sub, reply });
   if (await taxa.conversao(ctx, text)) return; // "15 reais" ou "100 bob"
-  return reply('Comandos: /pix · /cobrar · /cobros · /credito · /extrato · /relatorio · /lancamento · /kyc · /nota · /notas · /comprovante · /hoje · /noturno · /usuarios · /taxa · /anuncios · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
+  return reply('Comandos: /pix · /cobrar · /cobros · /credito · /premium · /extrato · /relatorio · /lancamento · /kyc · /nota · /notas · /comprovante · /hoje · /noturno · /usuarios · /taxa · /anuncios · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
 }
 
 module.exports = {

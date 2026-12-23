@@ -2,6 +2,7 @@
 require('dotenv').config({ path: require('path').join(__dirname, '../../.env') });
 const a = require('./adb');
 const banco = require('./banco');
+const login = require('./login');
 
 const URL = (process.env.ROBO_URL || 'https://backend-crypto-swap.onrender.com').replace(/\/$/, '');
 const TOKEN = process.env.ROBO_TOKEN;
@@ -45,13 +46,26 @@ async function umPedido(p) {
   }
 }
 
+// caiu no login: entra sozinho com a clave salva; avisa uma vez se nao der
+let avisou = '';
+async function reentrar() {
+  const r = await login.entrar().catch((err) => err.message);
+  if (r === true) { if (avisou) log('🔑 entrou de novo no app'); avisou = ''; return true; }
+  if (r !== avisou && !/há pouco/.test(r)) { avisou = r; log('🔑', r); await alerta(`O app do banco deslogou: ${r}.`); }
+  return false;
+}
+
 let toque = 0;
 async function ciclo() {
-  if (Date.now() - toque > 120000) { toque = Date.now(); await banco.manterVivo().catch(() => {}); } // mesmo com o servidor fora
+  if (Date.now() - toque > 120000) { // mesmo com o servidor fora
+    toque = Date.now();
+    if (await banco.naFrente().catch(() => false) && !(await banco.logado().catch(() => true))) await reentrar();
+    await banco.manterVivo().catch(() => {});
+  }
   const p = await api('GET', '/proximo');
   if (p) {
     if (!(await banco.naFrente())) { await banco.abrir(); await a.espera(5000); } // tem pedido: traz o app pra frente
-    if (!(await banco.logado())) return alerta('O app do banco deslogou e tem pedido esperando. Entre no celular (código e clave).');
+    if (!(await banco.logado()) && !(await reentrar())) return null;
     return umPedido(p);
   }
   return null;

@@ -1,10 +1,11 @@
-// cotacao do USDT na Binance e Bybit (buy = ask, sell = bid, media das corretoras), BRL cai pro spot se o P2P falhar
+// cotacao do USDT: BOB pelo P2P da Binance e Bybit, BRL pelo spot da Binance (USDT/BRL); buy = ask, sell = bid
 const CACHE_MS = 30 * 1000;
 const TIMEOUT_MS = 8000;
 
 const CURRENCIES = [
   { currency_code: 'BOB', currency_name: 'Boliviano', rate_type: 'fiat', source: 'p2p' },
-  { currency_code: 'BRL', currency_name: 'Real Brasileiro', rate_type: 'fiat', source: 'p2p', fallback: 'spot' },
+  // real pelo spot da binance (pedido do chefe), p2p de reais e pequeno e fica acima do mercado
+  { currency_code: 'BRL', currency_name: 'Real Brasileiro', rate_type: 'fiat', source: 'binanceSpot', fallback: 'p2p' },
   { currency_code: 'USDT', currency_name: 'Tether', rate_type: 'base', source: null }
 ];
 
@@ -21,9 +22,16 @@ async function request(url, body) {
 
 // --- Spot ---
 
+// o 2o endereco e o espelho publico, pra quando o servidor estiver num pais bloqueado
 async function binanceSpot(fiat) {
-  const t = await request(`https://api.binance.com/api/v3/ticker/bookTicker?symbol=USDT${fiat}`);
-  return { buy: parseFloat(t.askPrice), sell: parseFloat(t.bidPrice) };
+  let erro;
+  for (const host of ['https://api.binance.com', 'https://data-api.binance.vision']) {
+    try {
+      const t = await request(`${host}/api/v3/ticker/bookTicker?symbol=USDT${fiat}`);
+      if (Number(t.askPrice) > 0 && Number(t.bidPrice) > 0) return { buy: parseFloat(t.askPrice), sell: parseFloat(t.bidPrice) };
+    } catch (err) { erro = err; }
+  }
+  throw erro || new Error(`Binance sem preço do USDT${fiat}`);
 }
 
 async function bybitSpot(fiat) {
@@ -36,6 +44,7 @@ async function bybitSpot(fiat) {
 const { binanceP2P, bybitP2P } = require('./exchange.p2p'); // filtra pela quantidade aceita
 const SOURCES = {
   spot: { binance: binanceSpot, bybit: bybitSpot },
+  binanceSpot: { binance: binanceSpot },
   p2p: { binance: binanceP2P, bybit: bybitP2P }
 };
 

@@ -2,6 +2,7 @@
 const pedidos = require('./pedidos');
 const { Pedido, ensure } = require('./contatos');
 const bot = require('../telegram/bot');
+const faixa = require('./faixa');
 
 const tag = (p) => `WhatsApp #${p.id}`;
 
@@ -11,7 +12,10 @@ const serve = (p) => p.recebe === 'BRL' && p.destino && p.destino.foto && !p.des
 async function proximo() {
   await ensure();
   const lista = await Pedido.findAll({ where: { recebe: 'BRL', status: 'RECEBIDO' }, order: [['id', 'ASC']] });
-  const p = lista.find(serve);
+  let p = null;
+  for (const x of lista.filter(serve)) { // liberado sozinho ('auto') para no sinal vermelho; com authenticator paga igual
+    if (x.destino.robo_ok !== 'auto' || (await faixa.lucro(x)) >= faixa.LUCRO_MIN() - 1e-6) { p = x; break; }
+  }
   return p ? { id: p.id, bob: Number(p.bob), qr: p.destino.foto, nota: `DonJuan ${p.id}` } : null;
 }
 

@@ -45,7 +45,7 @@ function pedirOk(c, s, d, valor) {
 
 // cria o pedido ja pago; o pix ainda passa pela aprovacao no telegram
 async function pagar(c, d, valor) {
-  const uso = await estado.emUso().catch(() => null);
+  const uso = (await require('./premium').taxasDe(c).catch(() => null)) || (await estado.emUso().catch(() => null));
   const taxa = uso ? Number(uso.BOB_BRL) : 0;
   const p = await pedidos.criar(c, { recebe: 'BOB', bob: Math.round(valor * taxa * 100) / 100, brl: valor, taxa });
   return pedidos.definirDestino(p, d);

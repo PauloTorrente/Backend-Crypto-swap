@@ -13,8 +13,11 @@ async function tentar(p) {
   if (!(p.destino && p.destino.chave) || p.recebe !== 'BOB' || p.status !== 'RECEBIDO' || p.pix_order_id) return false;
   if (!(valor > 0 && valor <= pix.maxValue()) || (await faixa.de(p)) !== 'auto') return false;
   if ((await pix.sentToday()) + valor > pix.DAILY_LIMIT) return false;
-  const chatId = (process.env.TELEGRAM_CHAT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean)[0];
-  if (!chatId) return false; // sem chat fixo pra mostrar o cartao, fica no manual
+  const lista = (k) => (process.env[k] || '').split(',').map((s) => s.trim()).filter(Boolean);
+  // chat do cartao: o fixo, senao o primeiro adm, senao o primeiro aprovado no bot
+  const sub = await bot.Subscriber.findOne({ where: { aprovado: true }, order: [['createdAt', 'ASC']] }).catch(() => null);
+  const chatId = lista('TELEGRAM_CHAT_IDS')[0] || lista('TELEGRAM_ADMIN_IDS')[0] || (sub && sub.chat_id);
+  if (!chatId) return false; // ninguem pra mostrar o cartao, fica no manual
   const c = await contatos.Contato.findByPk(p.contato_id);
   await pix.ensureSchema();
   const order = await pix.PixOrder.create({

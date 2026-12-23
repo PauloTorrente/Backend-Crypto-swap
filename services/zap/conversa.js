@@ -7,6 +7,7 @@ const { guardar, atual, limpar } = require('./sessao');
 const { pedirDestino, lerDestino } = require('./destino');
 const mordomo = require('./mordomo');
 const estado = require('../telegram/taxa/estado');
+const { cambioSeguro } = require('./premium');
 const pix = require('../telegram/pix');
 const kyc = require('../telegram/kyc.client');
 const avisos = () => require('../telegram/zap'); // tarde pra nao dar require circular
@@ -27,20 +28,11 @@ async function humano(c, motivo) {
   return avisos().chamou(c, motivo);
 }
 
-// so cota com o cambio escolhido no telegram e sem prejuizo, senao passa pra equipe
-async function cambioSeguro(recebe) {
-  const uso = await estado.emUso();
-  if (!uso) return [null, 'ninguém definiu o câmbio no /taxa'];
-  const { mid } = await estado.mercado();
-  const perde = recebe === 'BOB' ? uso.BOB_BRL < mid : uso.BRL_BOB > mid;
-  return perde ? [null, 'o câmbio em uso está dando prejuízo: veja /taxa'] : [uso, null];
-}
-
 async function cotar(c, s, texto) {
   const l = t.de(c);
   const valor = pix.parseAmount(texto.replace(/\s*(reais|real|brl|bolivianos?|bob|bs\.?)$/i, '').replace(/^(bs\.?|bob|brl)\s*/i, ''));
   if (!(valor > 0)) return zap.texto(c, l.valorRuim);
-  const [taxas, motivo] = await cambioSeguro(s.recebe);
+  const [taxas, motivo] = await cambioSeguro(c, s.recebe);
   if (motivo) return humano(c, `quer trocar ${t.dinheiro(valor, s.recebe)}, mas ${motivo}`);
   const sai = Math.floor(estado.converter(valor, s.recebe, taxas) * 100 + 1e-6) / 100;
   if (!(sai > 0)) return zap.texto(c, l.valorRuim);
@@ -56,7 +48,7 @@ async function cotar(c, s, texto) {
 
 async function confirmar(c, s) {
   // o cambio pode ter mudado enquanto o cliente pensava, ai cota de novo
-  const [taxas] = await cambioSeguro(s.recebe);
+  const [taxas] = await cambioSeguro(c, s.recebe);
   const agora = taxas && (s.recebe === 'BOB' ? taxas.BOB_BRL : taxas.BRL_BOB);
   if (!taxas || Math.abs(agora - s.cotacao.taxa) > 0.005) {
     return cotar(c, s, s.cotacao[s.recebe.toLowerCase()].toFixed(2).replace('.', ','));
