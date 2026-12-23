@@ -3,12 +3,10 @@ const pedidos = require('./pedidos');
 const { Pedido, ensure } = require('./contatos');
 const bot = require('../telegram/bot');
 
-const MAX = () => Number(process.env.ROBO_AUTO_MAX || 7000); // acima disso so com o botao no telegram
 const tag = (p) => `WhatsApp #${p.id}`;
 
-// so pedido com foto do QR do cliente; acima do teto precisa do ok de alguem
-const serve = (p) => p.recebe === 'BRL' && p.destino && p.destino.foto && !p.destino.robo_falhou &&
-  (Number(p.bob) <= MAX() || p.destino.robo_ok);
+// so pedido com foto do QR e liberado: sozinho ate 200 usdt (pedidos.recebido) ou pelo botao com authenticator
+const serve = (p) => p.recebe === 'BRL' && p.destino && p.destino.foto && !p.destino.robo_falhou && Boolean(p.destino.robo_ok);
 
 async function proximo() {
   await ensure();
@@ -63,10 +61,10 @@ async function alerta(texto) {
   return true;
 }
 
-// botao do telegram: libera acima do teto ou tenta de novo depois de falhar
+// botao do telegram (ja passou pelo authenticator): libera acima de 200 usdt ou tenta de novo depois de falhar
 async function liberar(p, por) {
   await p.update({ destino: { ...p.destino, robo_ok: true, robo_falhou: false }, motivo: null });
   return bot.broadcast(`🤖 ${tag(p)} liberado para o robô por ${por} (Bs ${Number(p.bob).toFixed(2)}).`);
 }
 
-module.exports = { MAX, serve, proximo, pegar, pago, falhou, alerta, liberar };
+module.exports = { serve, proximo, pegar, pago, falhou, alerta, liberar };

@@ -12,14 +12,25 @@ const { keyCheck, showCode } = require('../flow/pix.check');
 const contatos = require('../../zap/contatos');
 const pedidos = require('../../zap/pedidos');
 const avisos = require('./avisos');
+const totp = require('../totp');
 
 // escreveu o codigo depois de clicar em ligar
 async function zapText(ctx, s, text) {
+  if (s.step === 'totp') return codigoRobo(ctx, s, text);
   const k = /^\d{1,6}([.,]\d+)?$/.test(text) ? await contatos.porCodigo(text) : null;
   if (!k) return ask(ctx, '❌ Não achei esse código no KYC. Manda só o número, ex.: <code>3</code>', [cancelRow(s)]);
   end(ctx.chatId);
   const sim = { text: '✅ Sim, ligar', callback_data: `zp:lok:${s.data.contato}:${k.id}:${k.codigo}` };
   return ask(ctx, `É este?\n<b>${esc(showCode(k.codigo))} · ${esc(k.nome)}</b>\nKYC: ${esc(k.estado_kyc)}`, [[sim]]);
+}
+
+// robo acima de 200 usdt (ou depois de falhar) so com o authenticator
+async function codigoRobo(ctx, s, text) {
+  if (!totp.verify(ctx.chatId, text)) return ask(ctx, '❌ Código errado ou já usado. Manda o código do Authenticator de novo.', [cancelRow(s)]);
+  end(ctx.chatId);
+  const p = await pedidos.Pedido.findByPk(s.data.pedido);
+  if (!p || p.status !== 'RECEBIDO') return ctx.sendTo(ctx.chatId, 'Este pedido já andou.');
+  return require('../../zap/robo').liberar(p, ctx.name);
 }
 
 async function ligar(ctx, answer, [contatoId, kycId, codigo]) {
@@ -101,7 +112,7 @@ const ACOES = {
   rec: { vale: (p) => p.status === 'PAGAR' && p.recebe === 'BRL', faz: (ctx, p) => pedidos.recebido(p, ctx.name) },
   pix: { vale: (p) => p.status === 'RECEBIDO' && p.recebe === 'BOB', faz: enviarPix },
   env: { vale: (p) => ['RECEBIDO', 'PAGANDO'].includes(p.status) && p.recebe === 'BRL', faz: enviado },
-  rob: { vale: (p) => p.status === 'RECEBIDO' && p.recebe === 'BRL', faz: (ctx, p) => require('../../zap/robo').liberar(p, ctx.name) },
+  rob: { vale: (p) => p.status === 'RECEBIDO' && p.recebe === 'BRL', faz: (ctx, p) => ask(ctx, `🔐 Código do <b>Authenticator</b> para o robô pagar Bs ${Number(p.bob).toFixed(2)} (#${p.id}):`, [cancelRow(begin(ctx.chatId, 'zap', 'totp', { pedido: p.id }))]) },
 };
 
 async function handleCallback(ctx, cb) {

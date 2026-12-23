@@ -1,0 +1,29 @@
+// faixas por valor em usdt: ate 200 sai sozinho, ate 1000 pede o authenticator, acima e atendimento pessoal
+const exchange = require('../../api/exchange/exchange.service');
+const estado = require('../telegram/taxa/estado');
+
+const AUTO = () => Number(process.env.FAIXA_AUTO_USDT || 200);
+const PESSOAL = () => Number(process.env.FAIXA_PESSOAL_USDT || 1000);
+const LUCRO_MIN = () => Number(process.env.CAMBIO_LUCRO_MIN || 0.025); // bob por real, alvo e 0,035
+
+// quanto o pedido vale em usdt pelo preco do mercado em reais
+async function usdt(p) {
+  const u = await exchange.getUsdtPrices();
+  return Number(p.brl) / u.BRL.mid;
+}
+
+// lucro do pedido contra o meio do mercado de agora (bob por real)
+async function lucro(p) {
+  const { mid } = await estado.mercado();
+  return p.recebe === 'BOB' ? Number(p.taxa) - mid : mid - Number(p.taxa);
+}
+
+// 'auto', 'totp' ou 'pessoal'; sem lucro bom nunca vai sozinho
+async function de(p) {
+  const v = await usdt(p);
+  if (v >= PESSOAL()) return 'pessoal';
+  if (v > AUTO()) return 'totp';
+  return (await lucro(p)) >= LUCRO_MIN() ? 'auto' : 'totp';
+}
+
+module.exports = { AUTO, PESSOAL, LUCRO_MIN, usdt, lucro, de };

@@ -7,6 +7,7 @@ const cobros = require('../telegram/cobro/store');
 const pix = require('../telegram/pix');
 const { Contato, Pedido, ensure } = require('./contatos');
 const credito = require('./credito');
+const faixa = require('./faixa');
 const avisos = () => require('../telegram/zap'); // tarde pra nao dar require circular
 
 const MINUTOS = Number(process.env.WHATSAPP_PEDIDO_MINUTOS || 60); // tempo pra pagar, o cambio fica travado
@@ -56,7 +57,7 @@ async function definirDestino(p, destino) {
     if (!(await mover(p, 'DESTINO', 'RECEBIDO', { destino: { ...destino, credito: true }, por: 'crédito pago antes' }))) return false;
     await dizer(p, (c, l) => zap.texto(c, l.cred.pagando(credito.reais(p.brl))));
     await avisos().cartao(p);
-    require('../telegram/zap/auto').tentar(p).catch((err) => console.error(`⚠️ Pix automático #${p.id}:`, err.message)); // ate R$1000 sai sem authenticator
+    require('../telegram/zap/auto').tentar(p).catch((err) => console.error(`⚠️ Pix automático #${p.id}:`, err.message)); // ate 200 usdt sai sem authenticator
     return true;
   }
   if (cred) {
@@ -64,6 +65,11 @@ async function definirDestino(p, destino) {
     await dizer(p, (x, l) => zap.texto(x, l.revisao(p.id)));
     await avisos().cartao(p);
     return true;
+  }
+  if ((await faixa.de(p)) === 'pessoal') { // a partir de 1000 usdt alguem da equipe olha antes de cobrar
+    if (!(await mover(p, 'DESTINO', 'REVISAO', { destino, motivo: `acima de ${faixa.PESSOAL()} USDT: atendimento pessoal` }))) return false;
+    await dizer(p, (x, l) => zap.texto(x, l.revisao(p.id)));
+    return avisos().cartao(p);
   }
   await p.update({ destino });
   return cobrar(p, 'DESTINO');
@@ -106,7 +112,10 @@ async function cobrar(p, de, por) {
 async function recebido(p, por) {
   if (!(await mover(p, 'PAGAR', 'RECEBIDO', { por: por || 'Banco Económico', pix_em: null }))) return false;
   await dizer(p, (c, l, r) => zap.texto(c, l.recebido(r)));
+  const auto = (await faixa.de(p).catch(() => 'totp')) === 'auto'; // ate 200 usdt o robo ou o pix sai sozinho
+  if (auto && p.recebe === 'BRL' && p.destino && p.destino.foto) await p.update({ destino: { ...p.destino, robo_ok: true } });
   await avisos().cartao(p);
+  if (auto && p.recebe === 'BOB') require('../telegram/zap/auto').tentar(p).catch((err) => console.error(`⚠️ Pix automático #${p.id}:`, err.message));
   return true;
 }
 
