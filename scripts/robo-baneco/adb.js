@@ -4,11 +4,26 @@ const { execFile } = require('child_process');
 const ADB = process.env.ADB_PATH || 'C:/DonJuan/tools/platform-tools/adb.exe';
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function adb(args, { bin = false, timeout = 30000 } = {}) {
+function rodar(args, { bin = false, timeout = 30000 } = {}) {
   return new Promise((ok, erro) => {
     execFile(ADB, args, { encoding: bin ? 'buffer' : 'utf8', maxBuffer: 20 * 1024 * 1024, timeout }, (err, out, stderr) =>
-      err ? erro(new Error(`adb ${args[0]}: ${String(stderr || err.message).trim().slice(0, 200)}`)) : ok(out));
+      err ? erro(new Error(`adb ${args[args[0] === '-s' ? 2 : 0]}: ${String(stderr || err.message).trim().slice(0, 200)}`)) : ok(out));
   });
+}
+
+// mesmo celular no cabo e no wifi aparece 2x: fixa um (cabo primeiro)
+let alvo = process.env.ANDROID_SERIAL || null;
+async function escolher() {
+  const ids = String(await rodar(['devices'])).split('\n').slice(1).map((l) => l.trim().split(/\s+/)).filter(([id, st]) => id && st === 'device').map(([id]) => id);
+  alvo = ids.find((i) => !i.includes(':')) || ids[0] || null;
+}
+async function adb(args, op) {
+  if (args[0] === 'devices') return rodar(args, op);
+  try { return await rodar(alvo ? ['-s', alvo, ...args] : args, op); } catch (err) {
+    if (!/more than one device|not found|offline/.test(err.message)) throw err;
+    await escolher();
+    return rodar(alvo ? ['-s', alvo, ...args] : args, op);
+  }
 }
 const sh = (cmd) => adb(['shell', cmd]);
 

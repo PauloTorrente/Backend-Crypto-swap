@@ -15,7 +15,7 @@ const avisos = () => require('../telegram/zap'); // tarde pra nao dar require ci
 async function menu(c) {
   guardar(c, {});
   const l = t.de(c);
-  const nome = String(c.kyc_nome || c.perfil || '').trim().split(/\s+/)[0];
+  const nome = String(c.kyc_nome || String(c.agenda || '').replace(/^#?\d+([.,]\d+)?\s*[-·.:]?\s+/, '') || c.perfil || '').trim().split(/\s+/)[0]; // nome da nossa agenda antes do perfil
   const bonito = nome && nome[0].toUpperCase() + nome.slice(1).toLowerCase();
   const brl = (await brlBob(c)) ? [['brl', 'BRL ➡️ BOB']] : []; // liga quando o robo do banco estiver rodando (premium ja tem)
   return zap.botoes(c, l.ola(c, bonito), [['bob', 'BOB ➡️ BRL'], ...brl, ['humano', l.humano]]);
@@ -113,6 +113,7 @@ async function receber(c, m) {
     if (!pediuMenu && !m.botao) return null; // alguem ta atendendo na mao
     await contatos.pausar(c, 0);
   }
+  if (!atual(c).passo && !m.foto && (await require('./quieto').calar(c, m, texto))) return null; // conversa pessoal: o bot nao se mete
   kyc.wake();
   if (m.botao === 'humano') return humano(c);
   const s = atual(c);
