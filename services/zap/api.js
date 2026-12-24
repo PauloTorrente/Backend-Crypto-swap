@@ -1,4 +1,5 @@
 // api oficial do whatsapp; env WHATSAPP_TOKEN, _PHONE_ID, _APP_SECRET, _VERIFY_TOKEN, _LIBERADOS
+const { mesmo } = require('./telefone');
 const RAIZ = () => `https://graph.facebook.com/${process.env.WHATSAPP_API_VERSION || 'v23.0'}`;
 const BASE = () => `${RAIZ()}/${process.env.WHATSAPP_PHONE_ID}`;
 
@@ -8,8 +9,7 @@ const configured = () =>
 // WHATSAPP_LIBERADOS: numeros de teste separados por virgula, ou "todos". Vazio nao responde ninguem
 const liberados = () => (process.env.WHATSAPP_LIBERADOS || '').trim().toLowerCase();
 const aberto = () => liberados() === 'todos';
-// compara o final, o whatsapp as vezes tira o 9 do celular do brasil
-const liberado = (tel) => aberto() || liberados().split(',').map((x) => x.replace(/\D/g, '')).some((x) => x.length >= 8 && String(tel || '').endsWith(x.slice(-8)));
+const liberado = (tel) => aberto() || liberados().split(',').some((x) => mesmo(x, tel));
 
 async function post(path, body) {
   const form = body instanceof FormData;
@@ -40,6 +40,7 @@ async function baixar(id) {
   const opts = () => ({ headers: { Authorization: `Bearer ${process.env.WHATSAPP_TOKEN}` }, signal: AbortSignal.timeout(20000) });
   const info = await (await fetch(`${RAIZ()}/${id}`, opts())).json();
   if (!info.url) throw new Error('WhatsApp não entregou a foto');
+  if (Number(info.file_size) > 10 * 1024 * 1024) throw new Error('foto grande demais');
   const res = await fetch(info.url, opts());
   if (!res.ok) throw new Error(`foto do WhatsApp HTTP ${res.status}`);
   return Buffer.from(await res.arrayBuffer());

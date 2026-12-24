@@ -1,24 +1,14 @@
 // comandos simples: /saldo, /lucro, /cambio, /status, /stop
 const fmt = require('./format');
 const pix = require('./pix');
-const gowd = require('../gowd.service');
 const exchange = require('../../api/exchange/exchange.service');
 const cambios = require('../../api/cambios/cambios.service');
 const { Subscriber } = require('./bot');
 const daily = require('./daily');
+const saldo = require('./saldo');
 const taxa = require('./taxa/estado');
 
 const SEM_COTACAO = '❌ Não consegui buscar as cotações agora. Tente de novo em instantes.';
-
-async function saldo({ reply }) {
-  if (!gowd.configured()) return reply('⚠️ Consulta de saldo não configurada no servidor (credenciais GOWD).');
-  try {
-    return reply(fmt.balance(await gowd.getBalances()));
-  } catch (err) {
-    console.error('⚠️ GOWD saldo:', err.message);
-    return reply('❌ Não consegui consultar o saldo agora. Tente de novo em instantes.');
-  }
-}
 
 // /lucro 1000 BOB 470 = cliente manda 1000 bob e eu entrego 470 reais
 async function lucro({ text, reply }) {
@@ -94,4 +84,4 @@ async function hoje({ reply }) {
   }
 }
 
-module.exports = { '/hoje': hoje, '/saldo': saldo, '/lucro': lucro, '/cambio': cambio, '/status': status, '/stop': stop };
+module.exports = { '/hoje': hoje, '/saldo': saldo.comando, '/lucro': lucro, '/cambio': cambio, '/status': status, '/stop': stop };

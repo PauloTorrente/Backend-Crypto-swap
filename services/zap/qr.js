@@ -7,6 +7,8 @@ const pix = require('../telegram/pix/parse');
 
 function pixels(buf) {
   if (buf[0] === 0x89 && buf[1] === 0x50) {
+    // png pequeno pode abrir gigante e derrubar o servidor por memoria
+    if (buf.length < 24 || buf.readUInt32BE(16) * buf.readUInt32BE(20) > 20e6) throw new Error('imagem grande demais');
     const p = PNG.sync.read(buf);
     return { data: new Uint8ClampedArray(p.data), width: p.width, height: p.height };
   }

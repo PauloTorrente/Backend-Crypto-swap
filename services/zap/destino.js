@@ -25,7 +25,8 @@ async function lerDestino(c, p, m, texto) {
   // cliente preguicoso manda foto do qr pix ou o copia e cola
   const doQr = p.recebe === 'BOB' && (m.foto ? await lerFoto(m.foto) : qr.doCodigo(texto));
   if (doQr && doQr.erro) return zap.texto(c, l.qrRuim[doQr.erro]);
-  const k = p.recebe === 'BOB' && !doQr && pix.parseKey(texto);
+  const achadas = p.recebe === 'BOB' && !doQr ? pix.acharChaves(texto) : [];
+  const k = achadas.length === 1 && achadas[0]; // cpf e telefone juntos: pede so a chave
   const dados = String(texto || '').replace(/\s+/g, ' ').slice(0, 200);
   const d = doQr ? { chave: doQr.chave, tipo: doQr.tipo, nome: doQr.nome } : k ? { chave: k.key, tipo: k.type }
     : p.recebe === 'BRL' && /\d{5}/.test(dados.replace(/[-. ]/g, '')) && /[a-zà-ú]{3}/i.test(dados) ? { texto: dados } : null;

@@ -89,6 +89,8 @@ async function handleUpdate(update) {
     return;
   }
 
+  // mexe em dinheiro ou no cambio do cliente: so quem pode mandar pix
+  if (/^\/(credito|premium|quieto|pagarbob|lancamento)\b/.test(text) && !pix.canSend(chatId)) return reply('⛔ Você não tem permissão para esse comando.');
   if (text.startsWith('/kyc')) return flow.startKyc(ctx);
   if (/^\/usuarios\b/.test(text)) return listUsers(reply);
   if (/^\/noturno\b/.test(text)) return noturno.comando({ chatId, text, name, reply });

@@ -31,6 +31,24 @@ async function falhou(order, err, edit) {
     '\n🚨 <b>A GOWD não respondeu: o Pix PODE ter saído.</b>\nConfira o extrato antes de mandar de novo. Se a GOWD confirmar, eu aviso aqui.');
 }
 
+// a gowd aceitou e recusou depois: reabre o pedido e avisa forte. So com o id do envio que valeu (o de uma tentativa antiga nao conta)
+async function recusadoDepois(id, p, broadcast) {
+  let order = await PixOrder.findByPk(id);
+  if (order && order.status === 'SENDING' && !order.error) { await espera(5000); order = await PixOrder.findByPk(id); } // aviso chegou antes de salvar
+  if (!order || !p.id || order.gowd_id !== p.id) return false;
+  const [n] = await PixOrder.update({ status: 'FAILED', gowd_status: p.status, error: 'recusado depois de aceito' }, { where: { id, status: 'SENT' } });
+  if (!n) return false;
+  const { Pedido } = require('../../zap/contatos'); // tarde pra nao dar require circular
+  const ped = await Pedido.findOne({ where: { pix_order_id: id } }).catch(() => null);
+  await broadcast(`🚨 <b>PIX RECUSADO DEPOIS DE ACEITO</b>\n${fmt.escapeHtml(fmt.money(order.amount))} para <code>${fmt.escapeHtml(order.pix_key)}</code>\nO dinheiro <b>não chegou</b> no cliente. Confira o extrato da GOWD antes de mandar de novo.` +
+    (order.cambio_id ? `\n📒 O câmbio <b>#${order.cambio_id}</b> já estava registrado: corrija para não contar 2 vezes.` : ''));
+  if (!ped) return true;
+  await Pedido.update({ status: 'RECEBIDO', pix_order_id: null, motivo: `Pix recusado depois de aceito (${p.status})` }, { where: { id: ped.id, pix_order_id: id, status: ['RECEBIDO', 'CONCLUIDO'] } });
+  await ped.reload();
+  await require('../zap').cartao(ped);
+  return true;
+}
+
 // webhook da gowd resolve o pix que ficou sem resposta
 async function confirmarPeloWebhook(p, broadcast) {
   const m = String(p.code || '').match(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i);
@@ -40,7 +58,7 @@ async function confirmarPeloWebhook(p, broadcast) {
     { status: ruim ? 'FAILED' : 'SENT', gowd_id: p.id || null, gowd_status: p.status },
     { where: { id: m[0], status: 'SENDING', error: { [Op.ne]: null } } }
   );
-  if (!n) return false;
+  if (!n) return ruim ? recusadoDepois(m[0], p, broadcast) : false;
   const order = await PixOrder.findByPk(m[0]);
   if (ruim) await broadcast(fmt.pixResult(order, 'FAILED', { status: p.status }));
   else if (order.bob_amount && !order.cambio_id) await registerCambio(order, broadcast, { status: p.status });

@@ -28,8 +28,9 @@ async function lerPix(m, texto) {
     return foto.length > 9 * 1024 * 1024 ? { erro: 'ilegivel' } : qr.daFoto(foto);
   }
   if (/^000201/.test(texto)) return qr.doCodigo(texto);
-  const k = texto && pix.parseKey(texto);
-  return k ? { chave: k.key, tipo: k.type, nome: '' } : null;
+  const achadas = pix.acharChaves(texto);
+  const k = achadas[0];
+  return achadas.length === 1 ? { chave: k.key, tipo: k.type, nome: '' } : null;
 }
 
 function pedirOk(c, s, d, valor) {

@@ -5,6 +5,7 @@ const { reconcile } = require('./conciliacion.matcher');
 const { validate } = require('./conciliacion.validacion');
 const { buildWorkbook } = require('./conciliacion.workbook');
 const prices = require('./conciliacion.prices');
+const { semFormula } = require('../../services/seguro');
 
 const router = express.Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024, files: 20 } });
@@ -17,7 +18,7 @@ function toTsv(cambios) {
     .map(c =>
       [
         date(c.fecha),
-        c.cliente,
+        semFormula(c.cliente),
         c.recibido.moneda,
         c.recibido.formula,
         c.entregado.moneda,

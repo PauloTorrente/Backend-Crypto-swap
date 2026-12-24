@@ -1,7 +1,6 @@
 // perguntas do /pix: cliente, chave, valor e bob
 const fmt = require('../format');
 const pix = require('../pix');
-const brcode = require('../../pix.brcode');
 const kyc = require('../kyc.client');
 const gowd = require('../../gowd.service');
 const { begin, end, btn, cancelRow, ask, esc } = require('./session');
@@ -74,7 +73,8 @@ async function pixSetKey(ctx, s, fields) {
     return pixAskBob(ctx, s);
   }
   s.step = 'amount';
-  return ask(ctx, `${s.data.check}\n\n💰 Quanto em <b>reais</b> vai o Pix?`, [cancelRow(s)]);
+  const lida = fields.key_type === 'QRCODE' ? '' : `🔑 ${KEY_LABEL[fields.key_type] || fields.key_type}: <code>${esc(fields.pix_key)}</code>\n`; // mostra o que leu do texto
+  return ask(ctx, `${lida}${s.data.check}\n\n💰 Quanto em <b>reais</b> vai o Pix?`, [cancelRow(s)]);
 }
 
 async function checkLimits(ctx, amount) {
@@ -95,7 +95,7 @@ async function checkLimits(ctx, amount) {
 
 async function pixAskBob(ctx, s) {
   if (!(await checkLimits(ctx, s.data.fields.amount))) {
-    if (s.data.fields.key_type === 'QRCODE' && s.data.fields.qrcode_data && brcode.parse(s.data.fields.qrcode_data).amount) {
+    if (s.data.fields.fixo) {
       end(ctx.chatId); // valor ja vem no codigo, nao da pra trocar
       return;
     }

@@ -3,6 +3,7 @@ require('dotenv').config({ path: require('path').join(__dirname, '../../.env') }
 const a = require('./adb');
 const banco = require('./banco');
 const login = require('./login');
+const { saldos } = require('./saldo');
 
 const URL = (process.env.ROBO_URL || 'https://backend-crypto-swap.onrender.com').replace(/\/$/, '');
 const TOKEN = process.env.ROBO_TOKEN;
@@ -45,12 +46,14 @@ async function avisarPago(p, r) {
 
 async function tentar(p, vez) {
   try {
+    const envio = banco.mandarQr(p.id, p.qr); // a foto vai pro celular enquanto le o saldo
+    envio.catch(() => {}); // se falhar aparece no pagarQr
     const s = await banco.saldo();
     if (s !== null && s < p.bob) {
       await alerta(`Saldo da DON JUAN (Bs ${s.toFixed(2)}) não dá para o pedido #${p.id} (Bs ${p.bob.toFixed(2)}). Coloque saldo e toque em "🤖 Robô pagar".`);
       throw new banco.Seguro(`sem saldo (Bs ${s.toFixed(2)})`);
     }
-    const r = await banco.pagarQr(p);
+    const r = await banco.pagarQr({ ...p, envio });
     log(`#${p.id}: ✅ pago, trx ${r.transacao}`);
     await avisarPago(p, r);
   } catch (err) {
@@ -65,11 +68,26 @@ async function tentar(p, vez) {
 
 // caiu no login: entra sozinho com a clave salva; avisa uma vez se nao der
 let avisou = '';
-async function reentrar() {
-  const r = await login.entrar().catch((err) => err.message);
+async function reentrar(renovar) {
+  const r = await login.entrar(renovar).catch((err) => err.message);
   if (r === true) { if (avisou) log('🔑 entrou de novo no app'); avisou = ''; return true; }
   if (r !== avisou && !/há pouco/.test(r)) { avisou = r; log('🔑', r); await alerta(`O app do banco deslogou: ${r}.`); }
   return false;
+}
+
+// app na frente e login novo; false = nao deu pra entrar
+async function pronto() {
+  if (!(await banco.naFrente())) { await banco.abrir(); await a.espera(5000); }
+  const renovar = login.velho(); // token novo antes de pagar
+  return !(renovar || !(await banco.logado())) || reentrar(renovar);
+}
+
+// alguem mandou /saldo no telegram
+async function lerSaldo() {
+  let r;
+  try { r = (await pronto()) ? { contas: await saldos() } : { erro: 'não consegui entrar no app do banco' }; } catch (err) { r = { erro: err.message }; }
+  await api('POST', '/saldo', r);
+  log(r.erro ? `💳 saldo: ❌ ${r.erro}` : '💳 saldo enviado');
 }
 
 let toque = 0;
@@ -81,10 +99,11 @@ async function ciclo() {
   }
   const p = await api('GET', '/proximo');
   if (p) {
-    if (!(await banco.naFrente())) { await banco.abrir(); await a.espera(5000); } // tem pedido: traz o app pra frente
-    if (!(await banco.logado()) && !(await reentrar())) return null;
-    return umPedido(p);
+    return (await pronto()) ? umPedido(p) : null;
   }
+  if (await api('GET', '/saldo').catch(() => false)) return lerSaldo(); // pagamento sempre vem antes
+  // cliente prestes a pagar: ja deixa o login novo pronto
+  if (login.velho() && (await api('GET', '/preparar').catch(() => false))) await reentrar(true);
   return null;
 }
 
@@ -97,6 +116,6 @@ async function ciclo() {
       log('⚠️', err.message);
       if (/^adb/.test(err.message)) await alerta('Tem pedido na fila e não consigo falar com o celular do banco. Confira o Wi-Fi e a depuração sem fio.');
     }
-    await a.espera(15000);
+    await a.espera(5000);
   }
 })();

@@ -3,6 +3,7 @@ const crypto = require('crypto');
 const { DataTypes, Op } = require('sequelize');
 const sequelize = require('../../../config/database');
 const baneco = require('../../baneco.service');
+const gowd = require('../../gowd.service');
 const fmt = require('../format');
 const { broadcast } = require('../bot');
 
@@ -64,13 +65,14 @@ async function marcarPago(cobro, p) {
     status: 'PAID', paid_amount: p.amount, paid_at: Number.isNaN(pagoEm.getTime()) ? new Date() : pagoEm,
     payer_name: p.senderName, payer_account: p.senderAccount, payer_bank: p.senderBankCode,
   }, { where: { id: cobro.id, status: { [Op.ne]: 'PAID' } } });
+  if (n) gowd.aquecer();
   await cobro.reload();
   if (!n) return;
-  await broadcast(pagoMsg(cobro));
   // qr de pedido do whatsapp: anda na hora (sem esperar a conferencia de 15s nem segurar a resposta pro banco)
   const zap = require('../../zap/pedidos');
   const ped = await zap.Pedido.findOne({ where: { cobro_id: cobro.id, status: 'PAGAR' } }).catch(() => null);
   if (ped) zap.conferirCobro(ped).catch((err) => console.error(`⚠️ Pedido do QR ${cobro.id}:`, err.message));
+  await broadcast(pagoMsg(cobro)); // por ultimo: o pix do cliente nao espera o aviso
 }
 
 // confere no banco e atualiza o status

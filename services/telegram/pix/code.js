@@ -17,7 +17,8 @@ async function handleCode({ chatId, text, messageId, api, broadcast }) {
     await say('🔐 Manda só os <b>6 dígitos</b> do Google Authenticator, ou /cancelar.');
     return true;
   }
-  await api('deleteMessage', { chat_id: chatId, message_id: messageId }); // apaga o codigo do chat
+  const calmo = (x) => x.catch((err) => console.error('⚠️ Telegram no código:', err.message)); // o pix nao espera o telegram
+  calmo(api('deleteMessage', { chat_id: chatId, message_id: messageId })); // apaga o codigo do chat
 
   const order = await PixOrder.findByPk(p.orderId);
   if (!order || order.status !== 'AWAITING') {
@@ -54,7 +55,7 @@ async function handleCode({ chatId, text, messageId, api, broadcast }) {
     return true;
   }
   pendingCode.delete(chatId);
-  await say('✅ Código confirmado.');
+  calmo(say('✅ Código confirmado.'));
   await sendOrder({ order, chatId, cardId: p.cardId, name: p.name, api, broadcast });
   return true;
 }

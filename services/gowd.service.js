@@ -70,6 +70,11 @@ async function getToken(scope) {
   return r.json.token;
 }
 
+// ja deixa o token pronto enquanto a pessoa digita o codigo
+function aquecer() {
+  if (configured() && (ENV !== 'prd' || process.env.RENDER)) getToken(SCOPES[0]).catch((err) => console.warn('⚠️ Token da GOWD:', err.message));
+}
+
 // GET autenticado: a doc nao diz se saldo e escopo Order ou Account, entao tenta os dois
 async function authGet(path) {
   let last;
@@ -141,4 +146,4 @@ async function createPixPayout({ code, key, keyType, qrcodeData, amount, descrip
   return r.json || {};
 }
 
-module.exports = { configured, getBalances, createPixPayout, statements, ENV };
+module.exports = { aquecer, configured, getBalances, createPixPayout, statements, ENV };

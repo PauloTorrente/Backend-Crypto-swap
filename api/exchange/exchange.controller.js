@@ -5,7 +5,7 @@ const fix = (v, d) => parseFloat(v).toFixed(d);
 
 function fail(res, status, message, error) {
   console.error(`❌ ${message}:`, error.message);
-  res.status(status).json({ success: false, message, error: error.message });
+  res.status(status).json({ success: false, message, ...(status < 500 && { error: error.message }) }); // erro interno fica so no log
 }
 
 const formatRate = r => ({

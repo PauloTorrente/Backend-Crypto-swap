@@ -16,7 +16,7 @@ process.on('unhandledRejection', (err) => console.error('🔴 Erro não tratado:
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // Render fica na frente, assim req.ip e o IP real do cliente
 app.use((req, res, next) => {
-  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' });
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Strict-Transport-Security': 'max-age=31536000' });
   next();
 });
 

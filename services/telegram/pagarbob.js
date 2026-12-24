@@ -1,7 +1,8 @@
 // /pagarbob: cliente mandou reais, a equipe manda o QR dele e o robo do celular paga os bolivianos
 const { begin, end, btn, cancelRow, ask, esc } = require('./flow/session');
 const { broadcast } = require('./bot');
-const totp = require('./totp');
+const { codigoCerto } = require('./flow/codigo');
+const direto = require('./pagarbob.direto');
 const estado = require('./taxa/estado');
 const semaforo = require('./taxa/semaforo');
 const premium = require('../zap/premium');
@@ -14,8 +15,9 @@ const FOTO_MAX = 3 * 1024 * 1024;
 
 function start(ctx) {
   if (process.env.WHATSAPP_BRL_BOB !== '1') return ctx.sendTo(ctx.chatId, '⏸ BRL → BOB está desligado por enquanto: só BOB → BRL. Volta com WHATSAPP_BRL_BOB=1 no Render.');
+  require('../zap/robo').vaiPagar(); // o robo ja vai entrando no banco
   const s = begin(ctx.chatId, 'pagarbob', 'foto');
-  return ask(ctx, '🤖 <b>Pagar bolivianos pelo robô</b>\n\nManda a <b>foto do QR de cobrança</b> do cliente (o QR do banco dele, em Bs).', [cancelRow(s)]);
+  return ask(ctx, '🤖 <b>Pagar bolivianos pelo robô</b>\n\nManda a <b>foto do QR de cobrança</b> de quem vai receber (em Bs).', [cancelRow(s)]);
 }
 
 // foto do qr, depois quem e o cliente
@@ -26,11 +28,12 @@ async function foto(ctx, s, msg) {
   s.data.foto = f.buffer.toString('base64');
   s.step = 'cli';
   s.data.vips = await premium.listar();
-  return ask(ctx, '👤 <b>De quem é?</b>', [...s.data.vips.map((v, i) => [btn(s, `⭐ ${v.nome}`.slice(0, 40), 'cli', i)]), [btn(s, '💱 Avulso (câmbio do /taxa)', 'cli', 'a')], cancelRow(s)]);
+  return ask(ctx, '👤 <b>De quem é?</b> Se não é câmbio (dívida, compra), use a transferência direta.', [...s.data.vips.map((v, i) => [btn(s, `⭐ ${v.nome}`.slice(0, 40), 'cli', i)]), [btn(s, '💱 Avulso (câmbio do /taxa)', 'cli', 'a')], [btn(s, '🧾 Transferência direta (sem câmbio)', 'cli', 'd')], cancelRow(s)]);
 }
 
 // quanto o cliente mandou em reais -> bolivianos pelo cambio dele
 async function valor(ctx, s, text) {
+  if (['dvalor', 'dmotivo', 'dtotp'].includes(s.step)) return direto.texto(ctx, s, text);
   if (s.step === 'totp') return codigo(ctx, s, text);
   if (s.step !== 'valor') return ask(ctx, 'Use os botões, ou /cancelar.');
   const brl = Number(String(text).replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
@@ -51,8 +54,7 @@ async function valor(ctx, s, text) {
 }
 
 async function codigo(ctx, s, text) {
-  if (!totp.verify(ctx.chatId, text)) return ask(ctx, '❌ Código errado ou já usado. Manda de novo.', [cancelRow(s)]);
-  return fila(ctx, s);
+  return (await codigoCerto(ctx, s, text)) ? fila(ctx, s) : null;
 }
 
 // cria o pedido ja recebido e liberado: o robo pega na proxima volta (15s)
@@ -70,7 +72,9 @@ async function fila(ctx, s) {
 }
 
 async function botao(ctx, s, action, arg) {
+  if (action === 'motivo') return direto.motivo(ctx, s, arg);
   if (action === 'cli' && s.step === 'cli') {
+    if (arg === 'd') return direto.start(ctx, s);
     s.data.vip = arg === 'a' ? null : s.data.vips[Number(arg)];
     s.step = 'valor';
     return ask(ctx, '💵 Quantos <b>reais</b> o cliente mandou? Ex.: <code>1000</code>', [cancelRow(s)]);

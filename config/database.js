@@ -10,10 +10,13 @@ net.setDefaultAutoSelectFamilyAttemptTimeout(2000);
 // sem DATABASE_URL sobe com URL ficticia, so as rotas que usam banco falham
 const DATABASE_URL = process.env.DATABASE_URL || 'postgres://user:password@localhost:5432/placeholder';
 
+// no neon o certificado e publico, entao confere pra ninguem se passar pelo banco
+const neon = /@[^/@]+\.neon\.tech[:/]/.test(DATABASE_URL);
+
 const sequelize = new Sequelize(DATABASE_URL, {
   dialect: 'postgres',
   logging: false,
-  dialectOptions: { ssl: { require: true, rejectUnauthorized: false } }
+  dialectOptions: { ssl: { require: true, rejectUnauthorized: neon } }
 });
 
 if (process.env.DATABASE_URL) {

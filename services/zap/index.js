@@ -98,6 +98,7 @@ async function conferirPedido(p) {
 async function conferir() {
   await contatos.ensure();
   const lista = await pedidos.Pedido.findAll({ where: { status: ['DESTINO', 'PAGAR', 'RECEBIDO'] }, order: [['id', 'ASC']] });
+  await require('./robo').vigiar().catch((err) => console.error('⚠️ Vigia do robô:', err.message));
   for (const p of lista) await conferirPedido(p).catch((err) => console.error(`⚠️ Pedido WhatsApp ${p.id}:`, err.message));
 }
 

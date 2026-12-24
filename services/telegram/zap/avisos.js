@@ -48,6 +48,10 @@ async function cartao(p) {
   if (p.destino && p.destino.foto && ['REVISAO', 'RECEBIDO'].includes(p.status)) {
     await broadcastPhoto(Buffer.from(p.destino.foto, 'base64'), `🏦 QR do cliente · WhatsApp #${p.id} · pagar <b>${r.recebe}</b>`, 'qr-cliente.png');
   }
+  if (p.destino && p.destino.direto) {
+    const titulo = p.status === 'RECEBIDO' ? '⏳ <b>Falta pagar</b>' : TITULO[p.status];
+    return broadcast(`${titulo} · #${p.id}\n${require('../pagarbob.direto').resumo(p)}${p.motivo ? `\n⚠️ ${esc(p.motivo)}` : ''}`, teclado(p, c));
+  }
   return broadcast(
     `${TITULO[p.status]} · WhatsApp #${p.id}\n${quem(c)}\n\n📥 Cliente envia: <b>${r.envia}</b>\n📤 Cliente recebe: <b>${r.recebe}</b>\n💱 Câmbio: ${r.taxa}` +
       `${destino(p.destino)}${p.motivo ? `\n⚠️ ${esc(p.motivo)}` : ''}${p.por ? `\n<i>Por: ${esc(p.por)}</i>` : ''}`,

@@ -26,7 +26,7 @@ const COMMANDS = [
   { command: 'nota', description: 'Emitir nota fiscal de um Pix (outro dia: /nota 05/12)' },
   { command: 'notas', description: 'Últimas notas fiscais emitidas' },
   { command: 'comprovante', description: 'Comprovante de uma ordem USDT da planilha' },
-  { command: 'saldo', description: 'Saldo da conta GOWD' },
+  { command: 'saldo', description: 'Saldo da GOWD e do Banco Económico' },
   { command: 'noturno', description: 'Modo noturno: máximo de R$ 5 mil por Pix' },
   { command: 'usuarios', description: 'Quem tem acesso ao bot' },
   { command: 'cancelar', description: 'Cancelar o /pix ou /kyc em andamento' },

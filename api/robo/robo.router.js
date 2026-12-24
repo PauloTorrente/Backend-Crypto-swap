@@ -1,6 +1,7 @@
 // rotas do robo do PC; Authorization: Bearer <ROBO_TOKEN>
 const express = require('express');
 const robo = require('../../services/zap/robo');
+const saldo = require('../../services/telegram/saldo');
 const { iguais } = require('../../services/seguro');
 
 const router = express.Router();
@@ -19,6 +20,9 @@ const rota = (fn) => async (req, res) => {
 };
 
 router.get('/proximo', rota(() => robo.proximo()));
+router.get('/preparar', rota(() => robo.preparar()));
+router.get('/saldo', rota(() => saldo.querem()));
+router.post('/saldo', rota((req) => saldo.chegou(req.body || {})));
 router.post('/:id/pegar', rota((req) => robo.pegar(req.params.id)));
 router.post('/:id/pago', rota((req) => robo.pago(req.params.id, req.body || {})));
 router.post('/:id/falhou', rota((req) => robo.falhou(req.params.id, req.body || {})));

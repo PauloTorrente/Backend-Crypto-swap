@@ -109,7 +109,7 @@ async function cobrar(p, de, por) {
 
 async function recebido(p, por) {
   if (!(await mover(p, 'PAGAR', 'RECEBIDO', { por: por || 'Banco Económico', pix_em: null }))) return false;
-  await dizer(p, (c, l, r) => zap.texto(c, l.recebido(r)));
+  dizer(p, (c, l, r) => zap.texto(c, l.recebido(r))).catch((err) => console.error(`⚠️ Aviso do pedido ${p.id}:`, err.message)); // sem esperar, o dinheiro sai antes
   const auto = (await faixa.de(p).catch(() => 'totp')) === 'auto'; // ate 200 usdt o robo ou o pix sai sozinho
   if (auto && p.recebe === 'BRL' && p.destino && p.destino.foto) await p.update({ destino: { ...p.destino, robo_ok: 'auto' } });
   // ate 200 usdt o pix sai sozinho e nao manda cartao com botao; so mostra o botao se precisar de alguem

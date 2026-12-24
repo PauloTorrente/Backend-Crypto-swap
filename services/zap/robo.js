@@ -3,13 +3,39 @@ const pedidos = require('./pedidos');
 const { Pedido, ensure } = require('./contatos');
 const bot = require('../telegram/bot');
 const faixa = require('./faixa');
+const { escapeHtml: esc } = require('../telegram/format');
 
 const tag = (p) => `WhatsApp #${p.id}`;
 
 // so pedido com foto do QR e liberado: sozinho ate 200 usdt (pedidos.recebido) ou pelo botao com authenticator
 const serve = (p) => p.recebe === 'BRL' && p.destino && p.destino.foto && !p.destino.robo_falhou && Boolean(p.destino.robo_ok);
 
+// hora da ultima consulta do robo e do ultimo /pagarbob aberto
+let visto = Date.now();
+let aberto = 0;
+const MIN = 60000;
+const vaiPagar = () => { aberto = Date.now(); };
+
+// true = deve ter pagamento logo, o robo ja vai entrando no banco
+async function preparar() {
+  if (Date.now() - aberto < 3 * MIN) return true;
+  await ensure();
+  const lista = await Pedido.findAll({ where: { recebe: 'BRL', status: 'PAGAR' } });
+  return lista.some((p) => p.destino && p.destino.foto && Date.now() - new Date(p.pix_em || p.createdAt) < 10 * MIN);
+}
+
+// robo sumiu com pedido esperando, ou parou no meio de um pagamento
+async function vigiar() {
+  const lista = await Pedido.findAll({ where: { recebe: 'BRL', status: ['RECEBIDO', 'PAGANDO'] } });
+  const fila = lista.filter((p) => p.status === 'RECEBIDO' && serve(p)).map((p) => `#${p.id}`);
+  if (fila.length && Date.now() - visto > 5 * MIN) await alerta(`O robô está FORA DO AR e tem pedido esperando: ${fila.join(', ')}. Veja se o PC está ligado, com internet e com a janela do robô aberta.`);
+  for (const p of lista.filter((x) => x.status === 'PAGANDO' && x.por === 'Robô Baneco' && !x.motivo && Date.now() - new Date(x.updatedAt) > 10 * MIN)) {
+    await alerta(`O pedido #${p.id} (Bs ${Number(p.bob).toFixed(2)}) parou no meio do pagamento. Confira o extrato ANTES de pagar de novo.`);
+  }
+}
+
 async function proximo() {
+  visto = Date.now();
   await ensure();
   const lista = await Pedido.findAll({ where: { recebe: 'BRL', status: 'RECEBIDO' }, order: [['id', 'ASC']] });
   let p = null;
@@ -33,7 +59,7 @@ async function pago(id, { transacao, autorizacao, beneficiario, png }) {
   const p = await Pedido.findByPk(Number(id));
   if (!p || p.status !== 'PAGANDO') return false;
   const foto = png ? Buffer.from(png, 'base64') : null;
-  const extra = `Trx ${transacao || '?'} · Aut ${autorizacao || '?'}${beneficiario ? ` · ${beneficiario}` : ''}`;
+  const extra = esc(`Trx ${transacao || '?'} · Aut ${autorizacao || '?'}${beneficiario ? ` · ${beneficiario}` : ''}`);
   if (foto) await bot.broadcastPhoto(foto, `🤖 <b>Robô pagou Bs ${Number(p.bob).toFixed(2)}</b> · ${tag(p)}\n${extra}`, `baneco-${p.id}.png`);
   else await bot.broadcast(`🤖 <b>Robô pagou Bs ${Number(p.bob).toFixed(2)}</b> · ${tag(p)}\n${extra}`);
   await require('../telegram/zap').enviado({ name: `Robô Baneco (${transacao || 'sem trx'})` }, p);
@@ -47,7 +73,7 @@ async function falhou(id, { motivo, incerto }) {
   const m = String(motivo || 'erro').slice(0, 200);
   if (incerto) {
     await p.update({ motivo: `robô: ${m}` });
-    await bot.broadcast(`🚨 <b>Robô não sabe se pagou</b> · ${tag(p)} · Bs ${Number(p.bob).toFixed(2)}\n${m}\nConfira os movimentos da DON JUAN no app. Se saiu, toque em "Já enviei os bolivianos".`);
+    await bot.broadcast(`🚨 <b>Robô não sabe se pagou</b> · ${tag(p)} · Bs ${Number(p.bob).toFixed(2)}\n${esc(m)}\nConfira os movimentos da DON JUAN no app. Se saiu, toque em "Já enviei os bolivianos".`);
     return require('../telegram/zap').cartao(p);
   }
   await pedidos.mover(p, 'PAGANDO', 'RECEBIDO', { motivo: `robô não pagou: ${m}`, destino: { ...p.destino, robo_falhou: true } });
@@ -60,7 +86,7 @@ async function alerta(texto) {
   const t = String(texto || '').slice(0, 300);
   if (Date.now() - (ultimo.get(t) || 0) < 10 * 60000) return false;
   ultimo.set(t, Date.now());
-  await bot.broadcast(`🤖 <b>Robô do Banco Económico</b>\n${t}`);
+  await bot.broadcast(`🤖 <b>Robô do Banco Económico</b>\n${esc(t)}`);
   return true;
 }
 
@@ -70,4 +96,4 @@ async function liberar(p, por) {
   return bot.broadcast(`🤖 ${tag(p)} liberado para o robô por ${por} (Bs ${Number(p.bob).toFixed(2)}).`);
 }
 
-module.exports = { serve, proximo, pegar, pago, falhou, alerta, liberar };
+module.exports = { vaiPagar, preparar, vigiar, serve, proximo, pegar, pago, falhou, alerta, liberar };

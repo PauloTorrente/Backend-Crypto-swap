@@ -12,7 +12,7 @@ const { keyCheck, showCode } = require('../flow/pix.check');
 const contatos = require('../../zap/contatos');
 const pedidos = require('../../zap/pedidos');
 const avisos = require('./avisos');
-const totp = require('../totp');
+const { codigoCerto } = require('../flow/codigo');
 
 // escreveu o codigo depois de clicar em ligar
 async function zapText(ctx, s, text) {
@@ -26,7 +26,7 @@ async function zapText(ctx, s, text) {
 
 // robo acima de 200 usdt so com o authenticator
 async function codigoRobo(ctx, s, text) {
-  if (!totp.verify(ctx.chatId, text)) return ask(ctx, '❌ Código errado ou já usado. Manda o código do Authenticator de novo.', [cancelRow(s)]);
+  if (!(await codigoCerto(ctx, s, text))) return null;
   end(ctx.chatId);
   const p = await pedidos.Pedido.findByPk(s.data.pedido);
   if (!p || p.status !== 'RECEBIDO') return ctx.sendTo(ctx.chatId, 'Este pedido já andou.');
@@ -77,6 +77,7 @@ async function enviarPix(ctx, p) {
 // BRL -> BOB: os bolivianos saem na mao, o cambio e registrado aqui
 async function enviado(ctx, p) {
   if (!(await pedidos.concluir(p, ctx.name))) return null;
+  if (p.destino && p.destino.direto) return null; // transferencia direta: sem cambio, sem lucro e sem cliente
   const c = await pedidos.contatoDe(p);
   const r = await cambios.create({
     client: contatos.rotulo(c), currency_received: 'BRL', amount_received: Number(p.brl),

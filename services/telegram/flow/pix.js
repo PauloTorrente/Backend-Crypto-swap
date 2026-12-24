@@ -1,11 +1,12 @@
 // respostas do /pix (texto e botoes)
 const pix = require('../pix');
 const brcode = require('../../pix.brcode');
+const dinamico = require('../../pix.dinamico');
 const kyc = require('../kyc.client');
 const { end, btn, cancelRow, ask, esc } = require('./session');
 const { startPix, pixSearch, pixAskKey, pixSetKey, pixAskBob } = require('./pix.ask');
 const { pixConfirm } = require('./pix.confirm');
-const { showCode } = require('./pix.check');
+const { showCode, KEY_LABEL } = require('./pix.check');
 
 async function pixText(ctx, s, text) {
   switch (s.step) {
@@ -28,9 +29,25 @@ async function pixText(ctx, s, text) {
       if (qr) {
         const r = pix.parseCopiaECola(qr.code);
         if (r.error) return ask(ctx, `❌ ${esc(r.error)} Manda de novo:`, [cancelRow(s)]);
+        if (r.q.url) { // dinamico: o valor esta no banco de quem cobra
+          const d = await dinamico.consultar(r.q.url);
+          if (d.erro) return ask(ctx, `❌ ${esc(d.erro)} Manda outro:`, [cancelRow(s)]);
+          if (d.amount) Object.assign(r.fields, { amount: d.amount, receiver_name: d.name || r.fields.receiver_name });
+          else if (!r.fields.amount) await ctx.sendTo(ctx.chatId, '⚠️ Não consegui ler o valor dessa cobrança no banco. Confira o valor antes de digitar.');
+        }
+        r.fields.fixo = Boolean(r.fields.amount); // valor do codigo nao da pra trocar
         return pixSetKey(ctx, s, r.fields);
       }
-      const key = pix.parseKey(text);
+      const chaves = pix.acharChaves(text);
+      if (chaves.length > 1) { // nao adivinha: quem manda o pix escolhe
+        const ini = (s.data.achadas || []).length; // soma no fim, assim os botoes antigos continuam certos
+        s.data.achadas = [...(s.data.achadas || []), ...chaves];
+        return ask(ctx, '🔑 Achei <b>mais de uma chave</b> nesse texto. Qual é a certa?', [
+          ...chaves.map((k, i) => [btn(s, `${KEY_LABEL[k.type] || k.type}: ${k.key}`.slice(0, 60), 'achada', ini + i)]),
+          cancelRow(s),
+        ]);
+      }
+      const [key] = chaves;
       if (!key) {
         return ask(ctx, '❌ Chave Pix inválida. Manda CPF, CNPJ, e-mail, celular (+55...), chave aleatória ou copia e cola:', [
           cancelRow(s),
@@ -100,6 +117,10 @@ async function pixButton(ctx, s, action, arg) {
   }
   if (action === 'key' && s.step === 'key') {
     const k = s.data.keys[Number(arg)];
+    if (k) return pixSetKey(ctx, s, { pix_key: k.key, key_type: k.type });
+  }
+  if (action === 'achada' && s.step === 'key') {
+    const k = (s.data.achadas || [])[Number(arg)];
     if (k) return pixSetKey(ctx, s, { pix_key: k.key, key_type: k.type });
   }
   if (action === 'nobob' && s.step === 'bob') {

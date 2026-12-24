@@ -49,23 +49,38 @@ const enabled = () => Boolean(SHARED || PER_CHAT.size);
 
 const lastUsed = new Map(); // pra nao deixar usar o mesmo codigo 2x
 
+// 5 codigos errados seguidos trava o chat por 15 min, senao da pra ir chutando
+const MAX_ERROS = 5;
+const TRAVA_MS = 15 * 60000;
+const erros = new Map(); // chat -> { n, ate }
+const travado = (chatId, now = Date.now()) => Math.max(0, Math.ceil((((erros.get(String(chatId)) || {}).ate || 0) - now) / 60000)); // minutos que faltam
+
+function errou(chatId, now) {
+  const e = erros.get(String(chatId)) || { n: 0, ate: 0 };
+  e.n += 1;
+  if (e.n >= MAX_ERROS) Object.assign(e, { n: 0, ate: now + TRAVA_MS });
+  erros.set(String(chatId), e);
+  return false;
+}
+
 // aceita o codigo atual e o de 30s antes/depois caso o relogio do cel esteja meio errado
 function verify(chatId, code, now = Date.now()) {
   const secret = secretFor(chatId);
   const c = String(code || '').replace(/\s/g, '');
-  if (!secret || !/^\d{6}$/.test(c)) return false;
+  if (!secret || !/^\d{6}$/.test(c) || travado(chatId, now)) return false;
   const counter = Math.floor(now / 1000 / STEP);
   for (const k of [counter, counter - 1, counter + 1]) {
     const expected = Buffer.from(codeAt(secret, k));
     if (crypto.timingSafeEqual(expected, Buffer.from(c))) {
       if ((lastUsed.get(secret) ?? -1) >= k) return false; // ja usaram esse
       lastUsed.set(secret, k);
+      erros.delete(String(chatId));
       return true;
     }
   }
-  return false;
+  return errou(chatId, now);
 }
 
 const newSecret = () => base32Encode(crypto.randomBytes(20));
 
-module.exports = { enabled, verify, secretFor, codeAt, newSecret, base32Decode, base32Encode, STEP };
+module.exports = { enabled, verify, travado, secretFor, codeAt, newSecret, base32Decode, base32Encode, STEP };

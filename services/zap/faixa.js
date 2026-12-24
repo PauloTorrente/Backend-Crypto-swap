@@ -21,6 +21,7 @@ async function lucro(p) {
 
 // 'auto', 'totp' ou 'pessoal'; sem lucro bom nunca vai sozinho
 async function de(p) {
+  if (p.destino && p.destino.direto) return 'totp'; // sem cambio nunca vai sem codigo
   const v = await usdt(p);
   if (v >= PESSOAL()) return 'pessoal';
   if (v > AUTO()) return 'totp';

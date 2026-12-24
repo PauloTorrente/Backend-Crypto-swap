@@ -33,6 +33,13 @@ async function tentar(p) {
   let cardId = null;
   try { cardId = (await res.json()).result.message_id; } catch { /* sem cartao, o pix sai igual */ }
   await sendOrder({ order, chatId, cardId, name: NOME, api: bot.api, broadcast: bot.broadcast });
+  // nao saiu com certeza (saldo, chave errada, limite): solta o pedido e a equipe recebe o cartao com o botao
+  await order.reload();
+  if (['FAILED', 'CANCELED'].includes(order.status)) {
+    await contatos.Pedido.update({ pix_order_id: null, motivo: `Pix automático não saiu: ${order.error || 'cancelado'}`.slice(0, 250) }, { where: { id: p.id, pix_order_id: order.id } });
+    await p.reload();
+    return false;
+  }
   return true;
 }
 

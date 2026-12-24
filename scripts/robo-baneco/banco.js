@@ -118,8 +118,8 @@ async function preencher(bob, nota) {
   return { nos, beneficiario: info.split('\n')[1], destino: (info.match(/Banco destino: ([^\n]+)\n.*Cuenta destino: (\S+)/s) || []).slice(1).join(' ') };
 }
 
-async function pagarQr({ id, bob, qr, nota }) {
-  await mandarQr(id, qr);
+async function pagarQr({ id, bob, qr, nota, envio }) {
+  await (envio || mandarQr(id, qr));
   await abrirQr();
   const { nos, beneficiario, destino } = await preencher(bob, nota);
   const volta = nos.find((n) => n.clicavel && n.classe === 'android.widget.ImageView' && n.y1 > 1500);

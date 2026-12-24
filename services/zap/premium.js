@@ -3,6 +3,8 @@ const { DataTypes, Op } = require('sequelize');
 const sequelize = require('../../config/database');
 const estado = require('../telegram/taxa/estado');
 const semaforo = require('../telegram/taxa/semaforo');
+const { ehDono } = require('./telefone');
+const { escapeHtml: esc } = require('../telegram/format');
 const Config = sequelize.models.TelegramConfig || require('../../api/telegram/config.model')(sequelize, DataTypes);
 
 const COMISSAO = () => Number(process.env.PREMIUM_COMISSAO || 0.025);
@@ -14,7 +16,9 @@ const n = (v) => Number(v).toFixed(4);
 async function ler(tel) {
   if (fim(tel).length < 8) return null;
   const r = await Config.findByPk(chave(tel)).catch(() => null);
-  try { return r ? JSON.parse(r.valor) : null; } catch { return null; }
+  let cfg = null;
+  try { cfg = r ? JSON.parse(r.valor) : null; } catch { return null; }
+  return cfg && (await ehDono(cfg, tel)) ? cfg : null;
 }
 
 // cambio premium em cima do meio do mercado
@@ -45,27 +49,30 @@ async function cambioSeguro(c, recebe) {
 async function listar() {
   await Config.sync();
   const lista = await Config.findAll({ where: { chave: { [Op.like]: 'zap_premium:%' } } });
-  return lista.map((r) => ({ tel: r.chave.split(':')[1], nome: JSON.parse(r.valor).nome || r.chave.split(':')[1] }));
+  return lista.map((r) => {
+    const { tel, nome } = JSON.parse(r.valor);
+    return { tel: tel || r.chave.split(':')[1], nome: nome || r.chave.split(':')[1] };
+  });
 }
 
-// /premium -> lista ; /premium 59177069073 Samuel Lazarte -> cadastra ; /premium 59177069073 off -> tira
+// /premium -> lista ; /premium 59170000000 Fulano Perez -> cadastra ; /premium 59170000000 off -> tira
 async function comando(ctx, text) {
   await Config.sync();
   const [, tel, ...resto] = text.trim().split(/\s+/);
   if (!tel) {
     const lista = await listar();
     const x = taxas((await estado.mercado()).mid);
-    const linhas = lista.map((v) => `• ${v.nome} (${v.tel})`);
-    return ctx.sendTo(ctx.chatId, `⭐ <b>Clientes premium</b>\n${linhas.join('\n') || 'Nenhum.'}\n\nCâmbio deles agora:\nBOB → BRL: <b>${n(x.BOB_BRL)}</b> (mercado + ${COMISSAO()})\nBRL → BOB: <b>${n(x.BRL_BOB)}</b> (${DIFERENCA()} abaixo)\n\nCadastrar: <code>/premium 59177069073 Samuel Lazarte</code>\nTirar: <code>/premium 59177069073 off</code>`);
+    const linhas = lista.map((v) => `• ${esc(v.nome)} (${esc(v.tel)})`);
+    return ctx.sendTo(ctx.chatId, `⭐ <b>Clientes premium</b>\n${linhas.join('\n') || 'Nenhum.'}\n\nCâmbio deles agora:\nBOB → BRL: <b>${n(x.BOB_BRL)}</b> (mercado + ${COMISSAO()})\nBRL → BOB: <b>${n(x.BRL_BOB)}</b> (${DIFERENCA()} abaixo)\n\nCadastrar: <code>/premium 59170000000 Fulano Perez</code>\nTirar: <code>/premium 59170000000 off</code>`);
   }
-  if (fim(tel).length < 8) return ctx.sendTo(ctx.chatId, '❌ Use: <code>/premium 59177069073 Samuel Lazarte</code>');
+  if (fim(tel).length < 8) return ctx.sendTo(ctx.chatId, '❌ Use: <code>/premium 59170000000 Fulano Perez</code>');
   if (/^off$/i.test(resto[0] || '')) {
     await Config.destroy({ where: { chave: chave(tel) } });
     return ctx.sendTo(ctx.chatId, `🗑 ${fim(tel)} não é mais premium. Volta pro câmbio do /taxa.`);
   }
   const nome = resto.join(' ').slice(0, 40);
-  await Config.upsert({ chave: chave(tel), valor: JSON.stringify({ nome, desde: new Date().toISOString() }), por: ctx.name });
-  return ctx.sendTo(ctx.chatId, `⭐ ${nome || fim(tel)} agora é premium, por ${ctx.name}.`);
+  await Config.upsert({ chave: chave(tel), valor: JSON.stringify({ tel: tel.replace(/\D/g, ''), nome, desde: new Date().toISOString() }), por: ctx.name });
+  return ctx.sendTo(ctx.chatId, `⭐ ${esc(nome || fim(tel))} agora é premium, por ${esc(ctx.name)}.`);
 }
 
 module.exports = { ler, listar, taxas, taxasDe, brlBob, cambioSeguro, comando };

@@ -2,6 +2,7 @@
 const fmt = require('../format');
 const gowd = require('../../gowd.service');
 const brcode = require('../../pix.brcode');
+const dinamico = require('../../pix.dinamico');
 const { parseAmount, parseKey } = require('./parse');
 const { PixOrder, maxValue, maxLabel, DAILY_LIMIT, CONFIRM_MS, canSend, ensureSchema, sentToday } = require('./orders');
 
@@ -9,6 +10,11 @@ const { PixOrder, maxValue, maxLabel, DAILY_LIMIT, CONFIRM_MS, canSend, ensureSc
 async function fromCopiaECola({ code, rest }, chatId, sendTo) {
   const q = brcode.parse(code);
   if (!q.valid) return sendTo(chatId, `❌ Pix copia e cola inválido: ${q.error}.`), null;
+  if (q.url) { // dinamico: o valor esta no banco de quem cobra
+    const d = await dinamico.consultar(q.url);
+    if (d.erro) return sendTo(chatId, `❌ ${d.erro}`), null;
+    if (d.amount) Object.assign(q, { amount: d.amount, name: d.name || q.name });
+  }
   const typed = rest ? parseAmount(rest.split(/\s+/)[0]) : NaN;
   let amount = q.amount;
   if (amount > 0) {
@@ -19,7 +25,7 @@ async function fromCopiaECola({ code, rest }, chatId, sendTo) {
     amount = typed;
   } else {
     const why = q.dynamic
-      ? 'É um Pix <b>dinâmico</b>: o valor fica no sistema de quem cobra.'
+      ? 'É um Pix <b>dinâmico</b> e não consegui ler o valor no banco de quem cobra.'
       : 'Esse código <b>não tem valor</b> definido.';
     return sendTo(chatId, `${why}\nInforme o valor depois do código:\n<code>/pix CÓDIGO 150,00</code>`), null;
   }

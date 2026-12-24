@@ -3,7 +3,7 @@ const fmt = require('../format');
 const gowd = require('../../gowd.service');
 const totp = require('../totp');
 const noturno = require('../noturno');
-const { PixOrder, maxValue, maxLabel, MAX_CODE_TRIES, pendingCode, canSend, expired, registerCambio } = require('./orders');
+const { PixOrder, maxValue, maxLabel, MAX_CODE_TRIES, pendingCode, canSend, expired, registerCambio, sentToday, DAILY_LIMIT } = require('./orders');
 const { salvar, falhou } = require('./resultado');
 
 const editCard = (api, chatId, messageId, text) =>
@@ -39,7 +39,10 @@ async function handlePixCallback({ cb, isSubscriber, api, broadcast }) {
 
   // pix manual sempre pede o authenticator (o automatico do whatsapp nao passa por aqui)
   if (!totp.secretFor(chatId)) return answer('Este chat não tem Google Authenticator configurado para enviar Pix.'); // sem authenticator nao sai pix na mao
+  const min = totp.travado(chatId);
+  if (min) return answer(`Muitos códigos errados. Espere ${min} min.`);
   pendingCode.set(chatId, { orderId: id, tries: 0, cardId: cb.message.message_id, name });
+  gowd.aquecer();
   await answer('Manda o código do Google Authenticator.');
   return api('sendMessage', {
     chat_id: chatId,
@@ -100,18 +103,25 @@ async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer: 
   // so passa se ainda tiver AWAITING, evita mandar 2x
   const [n] = await PixOrder.update({ status: 'SENDING' }, { where: { id, status: 'AWAITING' } });
   if (!n) return answer('Este pedido já foi processado.');
-  await answer('Enviando Pix...');
-  await edit(fmt.pixResult(order, 'SENDING'));
+  // confere o limite do dia de novo com este ja contando: outro pix pode ter saido enquanto esperava o codigo
+  if ((await sentToday().catch(() => Infinity)) > DAILY_LIMIT) {
+    await PixOrder.update({ status: 'CANCELED', error: 'limite diário' }, { where: { id, status: 'SENDING' } });
+    await answer('Pix cancelado: limite diário.');
+    return edit(fmt.pixResult(order, 'CANCELED') + `\n⛔ Cancelado: passa do limite diário de ${fmt.escapeHtml(fmt.money(DAILY_LIMIT))}.`);
+  }
+  const cartao = Promise.all([answer('Enviando Pix...'), edit(fmt.pixResult(order, 'SENDING'))]); // o dinheiro nao espera o telegram
 
   let r;
   try {
     r = await payout(order, edit);
   } catch (err) {
+    await cartao;
     return falhou(order, err, edit);
   }
   // daqui pra baixo a gowd ja respondeu, nenhum erro pode virar FAILED
   const failed = ['ERROR', 'CANCELED', 'EXPIRED'].includes(r.status);
   const salvo = await salvar(order, { status: failed ? 'FAILED' : 'SENT', gowd_id: r.id, gowd_status: r.status, error: r.errorMessage || null });
+  await cartao; // senao o "enviando" podia chegar depois do resultado
   await edit(fmt.pixResult(order, failed ? 'FAILED' : 'SENT', r));
   console.log(`💸 Pix bot: ${order.id} ${order.amount} -> ${order.pix_key} status=${r.status} por ${name}`);
   if (failed) return null;

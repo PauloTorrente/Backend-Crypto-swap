@@ -1,6 +1,7 @@
 const Cambio = require('./cambios.model');
 const exchangeService = require('../exchange/exchange.service');
 const sheets = require('../../services/sheets.service');
+const { semFormula } = require('../../services/seguro');
 
 const CURRENCIES = ['BOB', 'BRL'];
 const other = currency => (currency === 'BOB' ? 'BRL' : 'BOB');
@@ -43,7 +44,7 @@ function toSheetRow(r) {
   return {
     id: `APP-${r.id}`,
     date: new Date(r.created_at).toISOString(),
-    client: r.client,
+    client: semFormula(r.client),
     currency_received: r.currency_received,
     amount_received: parseFloat(r.amount_received),
     currency_delivered: r.currency_delivered,
@@ -51,7 +52,7 @@ function toSheetRow(r) {
     amount_delivered: r.amount_delivered === null ? null : -parseFloat(r.amount_delivered),
     usdt_price_received: parseFloat(r.usdt_price_received),
     usdt_price_delivered: parseFloat(r.usdt_price_delivered),
-    note: r.note || ''
+    note: semFormula(r.note || '')
   };
 }
 
@@ -146,4 +147,4 @@ async function retrySync(id) {
   return withProfit(await syncToSheet(record));
 }
 
-module.exports = { list, create, update, retrySync, withProfit, sheetsConfigured: sheets.isConfigured };
+module.exports = { list, create, update, retrySync, withProfit, toSheetRow, sheetsConfigured: sheets.isConfigured };
