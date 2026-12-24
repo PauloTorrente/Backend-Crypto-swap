@@ -3,6 +3,7 @@ const { begin, end, btn, cancelRow, ask, esc } = require('./flow/session');
 const { broadcast } = require('./bot');
 const { codigoCerto } = require('./flow/codigo');
 const direto = require('./pagarbob.direto');
+const { parseAmount } = require('./pix/parse');
 const estado = require('./taxa/estado');
 const semaforo = require('./taxa/semaforo');
 const premium = require('../zap/premium');
@@ -28,27 +29,45 @@ async function foto(ctx, s, msg) {
   s.data.foto = f.buffer.toString('base64');
   s.step = 'cli';
   s.data.vips = await premium.listar();
-  return ask(ctx, '👤 <b>De quem é?</b> Se não é câmbio (dívida, compra), use a transferência direta.', [...s.data.vips.map((v, i) => [btn(s, `⭐ ${v.nome}`.slice(0, 40), 'cli', i)]), [btn(s, '💱 Avulso (câmbio do /taxa)', 'cli', 'a')], [btn(s, '🧾 Transferência direta (sem câmbio)', 'cli', 'd')], cancelRow(s)]);
+  return ask(ctx, '👤 <b>De quem é?</b> Se não é câmbio (dívida, compra), use a transferência direta.', [...s.data.vips.map((v, i) => [btn(s, `⭐ ${v.nome}`.slice(0, 40), 'cli', i)]), [btn(s, '💱 Câmbio avulso', 'cli', 'a')], [btn(s, '🧾 Transferência direta (sem câmbio)', 'cli', 'd')], cancelRow(s)]);
 }
 
-// quanto o cliente mandou em reais -> bolivianos pelo cambio dele
+const lerValor = (t) => parseAmount(String(t).trim().replace(/^(r\$|bs|bob|brl)\.?\s*/i, '').replace(/\s*(bs|bob|brl|reais|bolivianos)\.?$/i, ''));
+
+// o negocio ja foi fechado com o cliente: pergunta os dois valores, igual ao /pix
 async function valor(ctx, s, text) {
   if (['dvalor', 'dmotivo', 'dtotp'].includes(s.step)) return direto.texto(ctx, s, text);
   if (s.step === 'totp') return codigo(ctx, s, text);
-  if (s.step !== 'valor') return ask(ctx, 'Use os botões, ou /cancelar.');
-  const brl = Number(String(text).replace(/[^\d,.]/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
-  if (!(brl > 0)) return ask(ctx, '❌ Manda só o valor em reais. Ex.: <code>1000</code>', [cancelRow(s)]);
+  if (s.step !== 'bob' && s.step !== 'brl') return ask(ctx, 'Use os botões, ou /cancelar.');
+  const v = lerValor(text);
+  if (!(v > 0)) return ask(ctx, '❌ Manda só o valor. Ex.: <code>1000</code> ou <code>1.250,50</code>', [cancelRow(s)]);
+  if (s.step === 'bob') {
+    s.data.bob = v;
+    s.step = 'brl';
+    return ask(ctx, '💵 E quantos <b>reais</b> o cliente mandou?', [cancelRow(s)]);
+  }
+  s.data.brl = v;
+  return conferir(ctx, s);
+}
+
+// mostra o cambio e o lucro; lucro ruim nao trava, so avisa e pede o codigo
+async function conferir(ctx, s) {
+  const { bob, brl, vip } = s.data;
   const { mid } = await estado.mercado();
-  const t = s.data.vip ? premium.taxas(mid) : await estado.emUso();
-  if (!t) { end(ctx.chatId); return ctx.sendTo(ctx.chatId, '❌ Ninguém definiu o câmbio no /taxa.'); }
-  const lucro = mid - t.BRL_BOB;
-  if (lucro < semaforo.MIN() - 1e-6) { end(ctx.chatId); return ctx.sendTo(ctx.chatId, `🔴 Sinal vermelho: o lucro desse câmbio (${n(lucro, 3)}) está abaixo de ${semaforo.MIN()}. Veja o /taxa.`); }
-  const bob = Math.floor(brl * t.BRL_BOB * 100 + 1e-6) / 100;
-  const usdt = await faixa.usdt({ brl });
-  Object.assign(s.data, { brl, bob, taxa: t.BRL_BOB });
-  const resumo = `📥 Cliente mandou: <b>R$ ${n(brl)}</b>\n📤 Robô paga: <b>Bs ${n(bob)}</b>\n💱 Câmbio: ${n(t.BRL_BOB, 4)}${s.data.vip ? ' ⭐ premium' : ''} · lucro ${n(lucro, 3)}\n≈ ${n(usdt, 0)} USDT`;
+  const taxa = bob / brl;
+  const ganho = brl - bob / mid; // em reais, pelo mercado
+  const usdt = await faixa.usdt({ brl: Math.max(brl, bob / mid) }); // o lado maior, pra um valor errado nao escapar do codigo
+  s.data.taxa = Number(taxa.toFixed(6));
+  const avisos = [];
+  if (Math.abs(taxa / mid - 1) > 0.1) avisos.push(`⚠️ <b>Muito longe do mercado</b> (${n(mid, 4)}). Confere se não trocou reais com bolivianos.`);
+  else if (ganho < 0) avisos.push('🚨 <b>Esse câmbio dá prejuízo.</b>');
+  else if (mid - taxa < semaforo.MIN() - 1e-6) avisos.push(`🔴 <b>Lucro baixo</b>: ${n(mid - taxa, 3)} por real (mínimo ${n(semaforo.MIN(), 3)}).`);
+  const resumo = `📤 Robô paga: <b>Bs ${n(bob)}</b>\n📥 Cliente mandou: <b>R$ ${n(brl)}</b>${vip ? ` · ⭐ ${esc(vip.nome)}` : ''}\n💱 Câmbio: ${n(taxa, 4)} · lucro <b>R$ ${n(ganho)}</b>\n≈ ${n(usdt, 0)} USDT${avisos.length ? `\n\n${avisos.join('\n')}` : ''}`;
   if (usdt >= faixa.PESSOAL()) { end(ctx.chatId); return ctx.sendTo(ctx.chatId, `${resumo}\n\n🙋 A partir de ${faixa.PESSOAL()} USDT é atendimento pessoal: pague na mão.`); }
-  if (usdt > faixa.AUTO()) { s.step = 'totp'; return ask(ctx, `${resumo}\n\n🔐 Acima de ${faixa.AUTO()} USDT: manda o <b>código do Authenticator</b> para o robô pagar.`, [cancelRow(s)]); }
+  if (usdt > faixa.AUTO() || avisos.length) {
+    s.step = 'totp';
+    return ask(ctx, `${resumo}\n\n🔐 ${avisos.length ? 'Se é isso mesmo' : `Acima de ${faixa.AUTO()} USDT`}, manda o <b>código do Authenticator</b> para o robô pagar.`, [cancelRow(s)]);
+  }
   s.step = 'ok';
   return ask(ctx, `${resumo}\n\nConfere com o Pix que caiu?`, [[btn(s, '✅ Sim, robô paga', 'ok')], cancelRow(s)]);
 }
@@ -76,8 +95,8 @@ async function botao(ctx, s, action, arg) {
   if (action === 'cli' && s.step === 'cli') {
     if (arg === 'd') return direto.start(ctx, s);
     s.data.vip = arg === 'a' ? null : s.data.vips[Number(arg)];
-    s.step = 'valor';
-    return ask(ctx, '💵 Quantos <b>reais</b> o cliente mandou? Ex.: <code>1000</code>', [cancelRow(s)]);
+    s.step = 'bob';
+    return ask(ctx, '💱 Quantos <b>bolivianos</b> o robô vai mandar? Ex.: <code>1000</code>', [cancelRow(s)]);
   }
   if (action === 'ok' && s.step === 'ok') return fila(ctx, s);
   return null;
