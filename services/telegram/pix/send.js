@@ -37,9 +37,8 @@ async function handlePixCallback({ cb, isSubscriber, api, broadcast }) {
   }
   if (order.status !== 'AWAITING') return answer('Este pedido já foi processado.');
 
-  // ate 200 usdt sai direto; acima disso pede o codigo do authenticator
-  const pequeno = await require('../../zap/faixa').pequeno(order.amount);
-  if (totp.enabled() && !pequeno) {
+  // pix manual sempre pede o authenticator (o automatico do whatsapp nao passa por aqui)
+  if (totp.enabled()) {
     if (!totp.secretFor(chatId)) return answer('Este chat não tem Google Authenticator configurado para enviar Pix.');
     pendingCode.set(chatId, { orderId: id, tries: 0, cardId: cb.message.message_id, name });
     await answer('Manda o código do Google Authenticator.');

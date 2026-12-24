@@ -9,7 +9,7 @@ const { broadcast } = require('../bot');
 const Cobro = require('../../../api/cobros/cobro.model')(sequelize, DataTypes);
 
 const DIAS = Number(process.env.BANECO_QR_DIAS || 1); // dias ate vencer
-const POLL_MS = 60000;
+const POLL_MS = 20000; // plano B: se o aviso do banco nao chegar
 const BOLIVIA_MS = 4 * 3600000; // utc-4
 
 let tableOk = false;
@@ -65,7 +65,12 @@ async function marcarPago(cobro, p) {
     payer_name: p.senderName, payer_account: p.senderAccount, payer_bank: p.senderBankCode,
   }, { where: { id: cobro.id, status: { [Op.ne]: 'PAID' } } });
   await cobro.reload();
-  if (n) await broadcast(pagoMsg(cobro));
+  if (!n) return;
+  await broadcast(pagoMsg(cobro));
+  // qr de pedido do whatsapp: anda na hora (sem esperar a conferencia de 15s nem segurar a resposta pro banco)
+  const zap = require('../../zap/pedidos');
+  const ped = await zap.Pedido.findOne({ where: { cobro_id: cobro.id, status: 'PAGAR' } }).catch(() => null);
+  if (ped) zap.conferirCobro(ped).catch((err) => console.error(`⚠️ Pedido do QR ${cobro.id}:`, err.message));
 }
 
 // confere no banco e atualiza o status
@@ -101,7 +106,7 @@ async function conferirPendentes() {
   for (const c of list) await refresh(c).catch((err) => console.error(`⚠️ Cobro ${c.id}:`, err.message));
 }
 
-// plano B se o aviso do banco nao chegar: confere os pendentes a cada minuto
+// plano B se o aviso do banco nao chegar: confere os pendentes a cada 20s
 function scheduleCobros() {
   if (!baneco.configured()) return;
   setTimeout(async () => {

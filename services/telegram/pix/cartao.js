@@ -1,19 +1,12 @@
-// cartao do pix: ate 200 usdt sai direto (sem confirmar e sem codigo), acima disso com os botoes
-const { sendOrder } = require('./send');
-const faixa = require('../../zap/faixa');
-
-async function cartaoPix({ order, chatId, name, api, text }) {
-  const direto = await faixa.pequeno(order.amount);
-  const botoes = { inline_keyboard: [[{ text: '✅ Confirmar envio', callback_data: `pix:ok:${order.id}` }, { text: '❌ Cancelar', callback_data: `pix:no:${order.id}` }]] };
+// cartao do pix manual: sempre com confirmar/cancelar (o automatico do whatsapp nao passa por aqui)
+async function cartaoPix({ order, chatId, api, text }) {
   const res = await api('sendMessage', {
     chat_id: chatId,
-    text: direto ? `${text}\n\n⚡ Até ${faixa.AUTO()} USDT: enviando direto.` : text,
+    text,
     parse_mode: 'HTML',
-    ...(direto ? {} : { reply_markup: botoes }),
+    reply_markup: { inline_keyboard: [[{ text: '✅ Confirmar envio', callback_data: `pix:ok:${order.id}` }, { text: '❌ Cancelar', callback_data: `pix:no:${order.id}` }]] },
   });
-  let cardId = null;
-  try { cardId = (await res.json()).result.message_id; await order.update({ message_id: cardId }); } catch { /* sem message_id */ }
-  if (direto) await sendOrder({ order, chatId: String(chatId), cardId, name, api, broadcast: require('../bot').broadcast });
+  try { await order.update({ message_id: (await res.json()).result.message_id }); } catch { /* sem message_id */ }
   return order;
 }
 

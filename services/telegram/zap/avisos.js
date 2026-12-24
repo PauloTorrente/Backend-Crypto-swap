@@ -26,7 +26,7 @@ function teclado(p, c) {
   // kyc demorando: aprova com o nome do contato e liga ao kyc depois
   if (p.status === 'REVISAO' && (!c.kyc_id || /não respondeu/.test(p.motivo || ''))) x.push([b('⚡ Aprovar com o nome do contato', 'okn', p.id)]);
   if (p.status === 'PAGAR' && p.recebe === 'BRL') x.push([b('✅ O Pix caiu na conta', 'rec', p.id)]);
-  if (p.status === 'RECEBIDO') x.push([p.recebe === 'BOB' ? b('💸 Enviar Pix', 'pix', p.id) : b('✅ Já enviei os bolivianos', 'env', p.id)]);
+  if (p.status === 'RECEBIDO' && !(p.recebe === 'BOB' && p.pix_order_id)) x.push([p.recebe === 'BOB' ? b('💸 Enviar Pix', 'pix', p.id) : b('✅ Já enviei os bolivianos', 'env', p.id)]); // pix ja saindo: sem botao
   const robo = require('../../zap/robo'); // acima do teto ou depois de falhar, o robo so paga com esse botao
   if (p.status === 'RECEBIDO' && p.recebe === 'BRL' && p.destino && p.destino.foto && !robo.serve(p)) x.push([b('🤖 Robô pagar', 'rob', p.id)]);
   if (p.status === 'PAGANDO') x.push([b('✅ Já enviei os bolivianos', 'env', p.id)]);
