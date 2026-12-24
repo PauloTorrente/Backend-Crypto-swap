@@ -37,7 +37,7 @@ function fromCambioValores(c, client = {}) {
     e2e: client.e2e || null,
     nfse: client.nfse || null,
     taxa: taxa ? `${moedaTxt(c.currency_received, 1)} = ${moedaTxt(c.currency_delivered, taxa)}` : null,
-    cotacaoRef: preco ? `${moedaTxt(c.currency_delivered, preco)} / USDT` : null,
+    cotacaoRef: null, // cliente nao precisa ver a cotacao de referencia
     hero: {
       leftLabel: 'RECEBIDO DO CLIENTE',
       leftValue: esc(moedaTxt(c.currency_received, recebido)),

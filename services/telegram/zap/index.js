@@ -89,13 +89,11 @@ async function enviado(ctx, p) {
 
 // reais recebidos e bolivianos enviados: comprovante pra equipe e pro cliente
 async function comprovanteBob(p, r, c) {
-  if (!serveValores(r)) return null;
-  try {
-    const png = comprovanteCambioValores(r, { name: c.kyc_nome || contatos.rotulo(c) });
-    await broadcastPhoto(png, `🧾 <b>Comprovante de câmbio</b> · WhatsApp #${p.id}`, `cambio-zap-${p.id}.png`);
-    await require('../../zap/comprovante').doPedido(p, png, 'cambioBob');
-  } catch (err) { console.error('⚠️ Comprovante BRL->BOB:', err.message); }
-  return null;
+  let png = null;
+  try { png = serveValores(r) && comprovanteCambioValores(r, { name: c.kyc_nome || contatos.rotulo(c) }); } catch (err) { console.error('⚠️ Comprovante BRL->BOB:', err.message); }
+  if (png) await broadcastPhoto(png, `🧾 <b>Comprovante de câmbio</b> · WhatsApp #${p.id}`, `cambio-zap-${p.id}.png`).catch((err) => console.error('⚠️ Comprovante BRL->BOB:', err.message));
+  const foi = png && (await require('../../zap/comprovante').doPedido(p, png, 'cambioBob').catch(() => false));
+  if (!foi) await pedidos.dizer(p, (x, l, res) => require('../../zap/api').texto(x, l.concluido(res))); // sem comprovante pelo menos avisa
 }
 
 // kyc demorando: cobra com o nome do contato e o cadastro fica pra depois

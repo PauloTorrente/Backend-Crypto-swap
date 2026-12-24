@@ -36,7 +36,6 @@ async function pago(id, { transacao, autorizacao, beneficiario, png }) {
   const extra = `Trx ${transacao || '?'} · Aut ${autorizacao || '?'}${beneficiario ? ` · ${beneficiario}` : ''}`;
   if (foto) await bot.broadcastPhoto(foto, `🤖 <b>Robô pagou Bs ${Number(p.bob).toFixed(2)}</b> · ${tag(p)}\n${extra}`, `baneco-${p.id}.png`);
   else await bot.broadcast(`🤖 <b>Robô pagou Bs ${Number(p.bob).toFixed(2)}</b> · ${tag(p)}\n${extra}`);
-  if (foto) await require('./comprovante').doPedido(p, foto, 'bancoBob').catch((err) => console.error('⚠️ Comprovante do banco:', err.message));
   await require('../telegram/zap').enviado({ name: `Robô Baneco (${transacao || 'sem trx'})` }, p);
   return true;
 }

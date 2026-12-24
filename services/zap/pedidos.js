@@ -122,7 +122,7 @@ async function recebido(p, por) {
 async function concluir(p, por) {
   if (!(await mover(p, ['RECEBIDO', 'PAGANDO'], 'CONCLUIDO', { por }))) return false;
   const saldo = p.destino && p.destino.credito && (await credito.saldoDe(await contatoDe(p)));
-  await dizer(p, (c, l, r) => zap.texto(c, l.concluido(r) + (saldo ? `\n\n${l.cred.saldo(credito.reais(saldo.resta))}` : '')));
+  if (saldo) await dizer(p, (c, l) => zap.texto(c, l.cred.saldo(credito.reais(saldo.resta)))); // o "listo" vai na legenda do comprovante
   await avisos().cartao(p);
   return true;
 }

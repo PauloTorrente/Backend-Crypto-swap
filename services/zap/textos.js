@@ -1,6 +1,7 @@
 // textos do cliente: portugues pra numero do brasil (+55), espanhol pro resto
 const n = (v, d = 2) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: Math.max(d, 2) });
-const taxa = (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+// cliente ve 2 casas, arredondado pro lado dele: bob->brl divide (sobe), brl->bob multiplica (desce)
+const taxa = (v, recebe) => ((recebe === 'BOB' ? Math.ceil : Math.floor)(Number(v) * 100 - 1e-9 * (recebe === 'BOB' ? 1 : -1)) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dinheiro = (v, m) => `${m === 'BRL' ? 'R$' : 'Bs'} ${n(v)}`;
 
 const brasil = (c) => String(c.telefone || '').startsWith('55');
@@ -32,20 +33,20 @@ const ES = {
   qrRuim: { ilegivel: 'No pude leer el QR. Mande una foto más nítida, de cerca, o escriba la clave Pix.', dinamico: 'Ese QR es de cobro con enlace, no trae la clave. Escríbanos la clave Pix del destinatario.', naopix: 'Ese QR no es un Pix. Mande el QR Pix o escriba la clave.', invalido: 'Ese QR Pix no es válido. Mande otra foto o escriba la clave.' },
   destinoRuim: { BOB: 'No reconocí esa clave Pix. Escríbala de nuevo, sola en el mensaje.', BRL: 'Mande la foto de su QR, o escriba banco, número de cuenta y titular en un solo mensaje.' },
   destinoCerto: (d) => `Vamos a enviar su dinero a:\n*${d}*\n\n¿Está correcto?`, certo: 'Sí, correcto', corrigir: 'Corregir', abrir: 'Indicar destino',
-  revisao: (id) => `Recibimos su pedido *#${id}*. Un asesor lo está revisando y le avisamos por aquí.`,
-  pagarQr: (p) => `*Pedido #${p.id}*\nPague *${p.envia}* con este QR desde la app de su banco.\nVálido por ${p.min} minutos. Le avisamos cuando llegue.`,
-  pagarPix: (p) => `*Pedido #${p.id}*\nPague *${p.envia}* por Pix con el código de abajo (copia e cola).\nVálido por ${p.min} minutos. Le avisamos cuando llegue.`,
-  prazoPix: (id) => `El plazo del pedido *#${id}* terminó. Si todavía no pagó, *no pague ese código*. Si ya pagó, estamos verificando y le avisamos por aquí.`,
-  recebido: (p) => `✅ Recibimos su pago del pedido *#${p.id}*.\nEstamos enviando *${p.recebe}*.`,
-  concluido: (p) => `🎉 ¡Listo! Enviamos *${p.recebe}* (pedido *#${p.id}*).\nGracias por confiar en Don Juan.`,
+  revisao: () => 'Recibimos su pedido. Un asesor lo está revisando y le avisamos por aquí.',
+  pagarQr: (p) => `Pague *${p.envia}* con este QR desde la app de su banco.\nVálido por ${p.min} minutos. Le aviso apenas llegue.`,
+  pagarPix: (p) => `Pague *${p.envia}* por Pix con el código de abajo (copia e cola).\nVálido por ${p.min} minutos. Le aviso apenas llegue.`,
+  prazoPix: () => `El plazo de su pedido terminó. Si todavía no pagó, *no pague ese código*. Si ya pagó, estamos verificando y le avisamos por aquí.`,
+  recebido: (p) => `✅ Recibí su pago. Ya le estoy enviando *${p.recebe}*.`,
+  concluido: (p) => `Listo, ya le envié *${p.recebe}* 👌\nGracias por confiar en Don Juan.`,
   comprovante: 'Aquí está tu comprobante del Pix enviado. ¡Gracias por confiar en Don Juan! 🎉',
   ordem: 'Aquí está el comprobante de tu orden de cambio, con la cotización del mercado. ¡Gracias por confiar en Don Juan! 🎉',
-  cambio: 'Y aquí el comprobante del cambio, con los valores en BOB y BRL. ¡Gracias por confiar en Don Juan! 🎉',
+  cambio: 'Listo, ya le envié sus reales 👌 Aquí tiene el comprobante de su cambio. Gracias por confiar en Don Juan.',
   bancoBob: 'Aquí está el comprobante del banco de los bolivianos que le enviamos. 🏦',
-  cambioBob: 'Aquí está el comprobante de su cambio: los reales que recibimos y los bolivianos que le enviamos. ¡Gracias por confiar en Don Juan! 🎉',
-  cancelado: (id) => `El pedido *#${id}* fue cancelado.`,
-  expirado: (id) => `El pedido *#${id}* venció sin pago. No pague ese QR. Escríbanos cuando quiera hacer otro cambio.`,
-  aberto: (id, s) => `Usted ya tiene el pedido *#${id}*: ${s}.`,
+  cambioBob: 'Listo, ya le envié sus bolivianos 👌 Aquí tiene el comprobante de su cambio. Gracias por confiar en Don Juan.',
+  cancelado: () => 'Su pedido fue cancelado.',
+  expirado: () => `Su pedido venció sin pago. No pague ese QR. Escríbanos cuando quiera hacer otro cambio.`,
+  aberto: (id, s) => `Usted ya tiene un pedido en curso: ${s}.`,
   estados: { DESTINO: 'falta indicar el destino', REVISAO: 'en revisión', PAGAR: 'esperando su pago', RECEBIDO: 'pago recibido, enviando su dinero', PAGANDO: 'enviando su dinero', DIVERGENTE: 'un asesor lo está revisando' },
   chamando: 'Un asesor le escribirá por aquí. Para volver al menú, escriba *menu*.',
   erro: 'Tuvimos un problema. Un asesor ya fue avisado.',
@@ -70,20 +71,20 @@ const PT = {
   qrRuim: { ilegivel: 'Não consegui ler o QR. Mande uma foto mais nítida, de perto, ou escreva a chave Pix.', dinamico: 'Esse QR é de cobrança com link, não traz a chave. Escreva a chave Pix de quem vai receber.', naopix: 'Esse QR não é de Pix. Mande o QR Pix ou escreva a chave.', invalido: 'Esse QR Pix não é válido. Mande outra foto ou escreva a chave.' },
   destinoRuim: { BOB: 'Não reconheci essa chave Pix. Escreva de novo, sozinha na mensagem.', BRL: 'Mande a foto do seu QR, ou escreva banco, número da conta e titular em uma só mensagem.' },
   destinoCerto: (d) => `Vamos enviar seu dinheiro para:\n*${d}*\n\nEstá certo?`, certo: 'Sim, está certo', corrigir: 'Corrigir', abrir: 'Informar destino',
-  revisao: (id) => `Recebemos seu pedido *#${id}*. Um atendente está conferindo e avisamos por aqui.`,
-  pagarQr: (p) => `*Pedido #${p.id}*\nPague *${p.envia}* com este QR no app do seu banco.\nVálido por ${p.min} minutos. Avisamos quando chegar.`,
-  pagarPix: (p) => `*Pedido #${p.id}*\nPague *${p.envia}* por Pix com o código abaixo (copia e cola).\nVálido por ${p.min} minutos. Avisamos quando chegar.`,
-  prazoPix: (id) => `O prazo do pedido *#${id}* acabou. Se ainda não pagou, *não pague esse código*. Se já pagou, estamos conferindo e avisamos por aqui.`,
-  recebido: (p) => `✅ Recebemos seu pagamento do pedido *#${p.id}*.\nEstamos enviando *${p.recebe}*.`,
-  concluido: (p) => `🎉 Pronto! Enviamos *${p.recebe}* (pedido *#${p.id}*).\nObrigado por confiar na Don Juan.`,
+  revisao: () => 'Recebemos seu pedido. Um atendente está conferindo e avisamos por aqui.',
+  pagarQr: (p) => `Pague *${p.envia}* com este QR no app do seu banco.\nVálido por ${p.min} minutos. Aviso assim que chegar.`,
+  pagarPix: (p) => `Pague *${p.envia}* por Pix com o código abaixo (copia e cola).\nVálido por ${p.min} minutos. Aviso assim que chegar.`,
+  prazoPix: () => `O prazo do seu pedido acabou. Se ainda não pagou, *não pague esse código*. Se já pagou, estamos conferindo e avisamos por aqui.`,
+  recebido: (p) => `✅ Recebi seu pagamento. Já estou enviando *${p.recebe}*.`,
+  concluido: (p) => `Pronto, já enviei *${p.recebe}* 👌\nObrigado por confiar na Don Juan.`,
   comprovante: 'Aqui está o comprovante do Pix enviado. Obrigado por confiar na Don Juan! 🎉',
   ordem: 'Aqui está o comprovante da sua ordem de câmbio, com a cotação de mercado. Obrigado por confiar na Don Juan! 🎉',
-  cambio: 'E aqui o comprovante do câmbio, com os valores em BOB e BRL. Obrigado por confiar na Don Juan! 🎉',
+  cambio: 'Pronto, já enviei seus reais 👌 Aqui está o comprovante do seu câmbio. Obrigado por confiar na Don Juan.',
   bancoBob: 'Aqui está o comprovante do banco dos bolivianos que enviamos. 🏦',
-  cambioBob: 'Aqui está o comprovante do seu câmbio: os reais que recebemos e os bolivianos que enviamos. Obrigado por confiar na Don Juan! 🎉',
-  cancelado: (id) => `O pedido *#${id}* foi cancelado.`,
-  expirado: (id) => `O pedido *#${id}* venceu sem pagamento. Não pague esse QR. Escreva quando quiser fazer outro câmbio.`,
-  aberto: (id, s) => `Você já tem o pedido *#${id}*: ${s}.`,
+  cambioBob: 'Pronto, já enviei seus bolivianos 👌 Aqui está o comprovante do seu câmbio. Obrigado por confiar na Don Juan.',
+  cancelado: () => 'Seu pedido foi cancelado.',
+  expirado: () => `Seu pedido venceu sem pagamento. Não pague esse QR. Escreva quando quiser fazer outro câmbio.`,
+  aberto: (id, s) => `Você já tem um pedido em andamento: ${s}.`,
   estados: { DESTINO: 'falta informar o destino', REVISAO: 'em conferência', PAGAR: 'esperando seu pagamento', RECEBIDO: 'pagamento recebido, enviando seu dinheiro', PAGANDO: 'enviando seu dinheiro', DIVERGENTE: 'um atendente está conferindo' },
   chamando: 'Um atendente vai te escrever por aqui. Para voltar ao menu, escreva *menu*.',
   erro: 'Tivemos um problema. Um atendente já foi avisado.',
@@ -96,7 +97,7 @@ function resumo(p) {
   const manda = p.recebe;
   const sai = manda === 'BOB' ? 'BRL' : 'BOB';
   const v = { BOB: p.bob, BRL: p.brl };
-  return { id: p.id, envia: dinheiro(v[manda], manda), recebe: dinheiro(v[sai], sai), taxa: taxa(p.taxa) };
+  return { id: p.id, envia: dinheiro(v[manda], manda), recebe: dinheiro(v[sai], sai), taxa: taxa(p.taxa, p.recebe) };
 }
 
 module.exports = { de, resumo, periodo, dinheiro, taxa, brasil };
