@@ -32,6 +32,17 @@ async function umPedido(p) {
   return tentar(p, 1);
 }
 
+// ja pagou: insiste em avisar o servidor; se nao der vira incerto, nunca "nao pagou"
+async function avisarPago(p, r) {
+  for (let i = 1; ; i++) {
+    try { return await api('POST', `/${p.id}/pago`, r); } catch (err) {
+      log(`#${p.id}: ⚠️ pagou mas o servidor não respondeu (${i}/5): ${err.message}`);
+      if (i >= 5) throw new banco.Incerto(`PAGOU (trx ${r.transacao}) mas o servidor não registrou`);
+      await a.espera(15000);
+    }
+  }
+}
+
 async function tentar(p, vez) {
   try {
     const s = await banco.saldo();
@@ -41,7 +52,7 @@ async function tentar(p, vez) {
     }
     const r = await banco.pagarQr(p);
     log(`#${p.id}: ✅ pago, trx ${r.transacao}`);
-    await api('POST', `/${p.id}/pago`, r);
+    await avisarPago(p, r);
   } catch (err) {
     const incerto = err instanceof banco.Incerto;
     // caiu a sessao antes de confirmar: nada saiu, entra de novo e tenta mais 1 vez
@@ -82,7 +93,10 @@ async function ciclo() {
   await a.adb(['get-state']).catch(() => { console.error('Celular não conectado no adb'); process.exit(1); });
   log(`🤖 robô do Banco Económico ligado (${URL})`);
   for (;;) {
-    try { await ciclo(); } catch (err) { log('⚠️', err.message); }
+    try { await ciclo(); } catch (err) {
+      log('⚠️', err.message);
+      if (/^adb/.test(err.message)) await alerta('Tem pedido na fila e não consigo falar com o celular do banco. Confira o Wi-Fi e a depuração sem fio.');
+    }
     await a.espera(15000);
   }
 })();

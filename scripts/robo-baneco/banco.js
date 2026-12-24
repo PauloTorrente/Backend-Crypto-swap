@@ -123,8 +123,8 @@ async function pagarQr({ id, bob, qr, nota }) {
   await abrirQr();
   const { nos, beneficiario, destino } = await preencher(bob, nota);
   const volta = nos.find((n) => n.clicavel && n.classe === 'android.widget.ImageView' && n.y1 > 1500);
-  await a.tocar(612, volta ? volta.cy : 1946); // botao Continuar do "Estas seguro?"
-  // daqui pra frente o dinheiro pode ter saido
+  // daqui pra frente o dinheiro pode ter saido, ate se o wifi cair no meio do toque
+  try { await a.tocar(612, volta ? volta.cy : 1946); } catch (err) { throw new Incerto(`conexão caiu ao confirmar: ${err.message}`); }
   let fim;
   try { fim = await a.esperar(/Procesada|Rechazad|error|demorando/i, 45000); } catch { throw new Incerto('sem resposta depois de confirmar'); }
   const r = fim.find((n) => /Nro\. de transacci/.test(n.desc));

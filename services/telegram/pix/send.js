@@ -38,19 +38,16 @@ async function handlePixCallback({ cb, isSubscriber, api, broadcast }) {
   if (order.status !== 'AWAITING') return answer('Este pedido já foi processado.');
 
   // pix manual sempre pede o authenticator (o automatico do whatsapp nao passa por aqui)
-  if (totp.enabled()) {
-    if (!totp.secretFor(chatId)) return answer('Este chat não tem Google Authenticator configurado para enviar Pix.');
-    pendingCode.set(chatId, { orderId: id, tries: 0, cardId: cb.message.message_id, name });
-    await answer('Manda o código do Google Authenticator.');
-    return api('sendMessage', {
-      chat_id: chatId,
-      parse_mode: 'HTML',
-      text:
-        `🔐 Manda o <b>código do Google Authenticator</b> para enviar ${fmt.escapeHtml(fmt.money(order.amount))}.\n` +
-        `<i>${MAX_CODE_TRIES} tentativas. /cancelar para desistir.</i>`,
-    });
-  }
-  return sendOrder({ order, chatId, cardId: cb.message.message_id, name, api, broadcast, answer });
+  if (!totp.secretFor(chatId)) return answer('Este chat não tem Google Authenticator configurado para enviar Pix.'); // sem authenticator nao sai pix na mao
+  pendingCode.set(chatId, { orderId: id, tries: 0, cardId: cb.message.message_id, name });
+  await answer('Manda o código do Google Authenticator.');
+  return api('sendMessage', {
+    chat_id: chatId,
+    parse_mode: 'HTML',
+    text:
+      `🔐 Manda o <b>código do Google Authenticator</b> para enviar ${fmt.escapeHtml(fmt.money(order.amount))}.\n` +
+      `<i>${MAX_CODE_TRIES} tentativas. /cancelar para desistir.</i>`,
+  });
 }
 
 // limite de consulta de chave do banco central (dict): espera e tenta de novo

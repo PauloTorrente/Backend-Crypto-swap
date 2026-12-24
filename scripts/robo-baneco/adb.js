@@ -11,18 +11,35 @@ function rodar(args, { bin = false, timeout = 30000 } = {}) {
   });
 }
 
+const SERIAL = process.env.ROBO_SERIAL || '109443739R101875'; // o TECNO
+const semFio = (id) => /:|_adb-tls/.test(id);
+async function ligados() {
+  const ids = String(await rodar(['devices'])).split('\n').slice(1).map((l) => l.trim().split(/\s+/)).filter(([id, st]) => id && st === 'device').map(([id]) => id);
+  return ids.filter((id) => id.includes(SERIAL) || id.includes(':')); // outro celular no cabo nao serve
+}
+
+// a porta da depuracao wifi muda sempre: acha o celular na rede pelo mdns
+async function conectarWifi() {
+  const lista = String(await rodar(['mdns', 'services']).catch(() => '')).split('\n');
+  const achados = lista.filter((l) => l.includes(SERIAL) && l.includes('_adb-tls-connect')).map((l) => (l.match(/\d+(\.\d+){3}:\d+/) || [])[0]);
+  for (const host of [...achados, process.env.ROBO_ADB_HOST].filter(Boolean)) await rodar(['connect', host], { timeout: 15000 }).catch(() => {});
+}
+
 // mesmo celular no cabo e no wifi aparece 2x: fixa um (cabo primeiro)
 let alvo = process.env.ANDROID_SERIAL || null;
 async function escolher() {
-  const ids = String(await rodar(['devices'])).split('\n').slice(1).map((l) => l.trim().split(/\s+/)).filter(([id, st]) => id && st === 'device').map(([id]) => id);
-  alvo = ids.find((i) => !i.includes(':')) || ids[0] || null;
+  let ids = await ligados();
+  if (!ids.length) { await conectarWifi(); ids = await ligados(); }
+  alvo = ids.find((id) => !semFio(id)) || ids[0] || null;
+  if (!alvo) throw new Error('adb: celular do banco não está no cabo nem no Wi-Fi');
 }
 async function adb(args, op) {
   if (args[0] === 'devices') return rodar(args, op);
-  try { return await rodar(alvo ? ['-s', alvo, ...args] : args, op); } catch (err) {
-    if (!/more than one device|not found|offline/.test(err.message)) throw err;
+  if (!alvo) await escolher();
+  try { return await rodar(['-s', alvo, ...args], op); } catch (err) {
+    if (!/device .*not found|device offline|no devices/.test(err.message)) throw err;
     await escolher();
-    return rodar(alvo ? ['-s', alvo, ...args] : args, op);
+    return rodar(['-s', alvo, ...args], op);
   }
 }
 const sh = (cmd) => adb(['shell', cmd]);
