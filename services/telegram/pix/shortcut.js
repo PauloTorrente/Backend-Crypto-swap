@@ -79,21 +79,7 @@ async function handlePixCommand({ chatId, name, text, api, sendTo }) {
 
   const order = await PixOrder.create({ chat_id: String(chatId), requested_by: name, ...fields });
 
-  const res = await api('sendMessage', {
-    chat_id: chatId,
-    text: fmt.pixConfirm(order, CONFIRM_MS / 60000),
-    parse_mode: 'HTML',
-    reply_markup: {
-      inline_keyboard: [[
-        { text: '✅ Confirmar envio', callback_data: `pix:ok:${order.id}` },
-        { text: '❌ Cancelar', callback_data: `pix:no:${order.id}` },
-      ]],
-    },
-  });
-  try {
-    const body = await res.json();
-    if (body && body.result) await order.update({ message_id: body.result.message_id });
-  } catch { /* sem message_id: só não dá para editar a mensagem depois */ }
+  return require('./cartao').cartaoPix({ order, chatId, name, api, text: fmt.pixConfirm(order, CONFIRM_MS / 60000) });
 }
 
 module.exports = { handlePixCommand };

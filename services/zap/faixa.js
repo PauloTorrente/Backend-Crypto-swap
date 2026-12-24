@@ -27,4 +27,7 @@ async function de(p) {
   return (await lucro(p)) >= LUCRO_MIN() - 1e-6 ? 'auto' : 'totp';
 }
 
-module.exports = { AUTO, PESSOAL, LUCRO_MIN, usdt, lucro, de };
+// ate 200 usdt? (na duvida, nao)
+const pequeno = (brl) => usdt({ brl }).then((v) => v <= AUTO()).catch(() => false);
+
+module.exports = { AUTO, PESSOAL, LUCRO_MIN, usdt, lucro, de, pequeno };

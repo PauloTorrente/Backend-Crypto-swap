@@ -5,4 +5,5 @@ module.exports = {
   ...require('./shortcut'),
   ...require('./send'),
   ...require('./code'),
+  ...require('./cartao'),
 };

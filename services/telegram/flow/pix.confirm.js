@@ -33,22 +33,8 @@ async function pixConfirm(ctx, s) {
   });
   end(ctx.chatId);
 
-  const res = await ctx.api('sendMessage', {
-    chat_id: ctx.chatId,
-    text: fmt.pixWizardConfirm(order, profit, s.data.check, pix.CONFIRM_MS / 60000),
-    parse_mode: 'HTML',
-    reply_markup: {
-      inline_keyboard: [[
-        { text: '✅ Confirmar envio', callback_data: `pix:ok:${order.id}` },
-        { text: '❌ Cancelar', callback_data: `pix:no:${order.id}` },
-      ]],
-    },
-  });
-  try {
-    const body = await res.json();
-    if (body && body.result) await order.update({ message_id: body.result.message_id });
-  } catch { /* sem message_id */ }
-  return order;
+  const text = fmt.pixWizardConfirm(order, profit, s.data.check, pix.CONFIRM_MS / 60000);
+  return pix.cartaoPix({ order, chatId: ctx.chatId, name: ctx.name, api: ctx.api, text });
 }
 
 module.exports = { pixConfirm };

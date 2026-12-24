@@ -46,7 +46,6 @@ async function destinoSalvo(c, recebe) {
   return k ? { chave: k.key, tipo: k.type } : null;
 }
 
-// samuel@x.com vira sa•••@x.com, o resto mostra so o final
 const oculto = (x) => (String(x).includes('@') ? String(x).replace(/^(.{2}).*@/, '$1•••@') : `•••${String(x).slice(-4)}`);
 const mostrarDestino = (d) => (d.chave ? `Pix ${oculto(d.chave)}` : d.texto.replace(/\d[\d-]{4,}/g, oculto));
 
@@ -114,8 +113,9 @@ async function recebido(p, por) {
   await dizer(p, (c, l, r) => zap.texto(c, l.recebido(r)));
   const auto = (await faixa.de(p).catch(() => 'totp')) === 'auto'; // ate 200 usdt o robo ou o pix sai sozinho
   if (auto && p.recebe === 'BRL' && p.destino && p.destino.foto) await p.update({ destino: { ...p.destino, robo_ok: 'auto' } });
+  // ate 200 usdt o pix sai sozinho e nao manda cartao com botao; so mostra o botao se precisar de alguem
+  if (auto && p.recebe === 'BOB' && (await require('../telegram/zap/auto').tentar(p).catch((err) => console.error(`⚠️ Pix automático #${p.id}:`, err.message)))) return true;
   await avisos().cartao(p);
-  if (auto && p.recebe === 'BOB') require('../telegram/zap/auto').tentar(p).catch((err) => console.error(`⚠️ Pix automático #${p.id}:`, err.message));
   return true;
 }
 

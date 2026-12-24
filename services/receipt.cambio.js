@@ -22,7 +22,10 @@ function fromCambioValores(c, client = {}) {
   const recebido = Number(c.amount_received) || 0; // BOB que o cliente mandou
   const enviado = Number(c.amount_delivered) || 0; // BRL que saiu no Pix
   const preco = Number(c.usdt_price_delivered) || 0; // cotacao de mercado (por USDT)
-  const taxa = recebido ? enviado / recebido : 0; // quanto 1 unidade recebida vale no Pix
+  // igual ao chat: bolivianos por real, 2 casas arredondado pro lado do cliente
+  const bob = c.currency_received === 'BOB';
+  const porReal = recebido && enviado ? (bob ? recebido / enviado : enviado / recebido) : 0;
+  const taxa = porReal ? (bob ? Math.ceil : Math.floor)(porReal * 100 - (bob ? 1e-9 : -1e-9)) / 100 : 0;
   const pix = c.currency_delivered === 'BRL'; // brl sai por pix, bob sai na conta/qr do cliente
   return {
     subtitle: 'COMPROVANTE DE CÂMBIO',
@@ -36,7 +39,7 @@ function fromCambioValores(c, client = {}) {
     client: { name: client.name || c.client },
     e2e: client.e2e || null,
     nfse: client.nfse || null,
-    taxa: taxa ? `${moedaTxt(c.currency_received, 1)} = ${moedaTxt(c.currency_delivered, taxa)}` : null,
+    taxa: taxa ? `${moedaTxt('BRL', 1)} = ${moedaTxt('BOB', taxa)}` : null,
     cotacaoRef: null, // cliente nao precisa ver a cotacao de referencia
     hero: {
       leftLabel: 'RECEBIDO DO CLIENTE',
