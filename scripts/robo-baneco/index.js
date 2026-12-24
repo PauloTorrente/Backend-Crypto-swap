@@ -29,6 +29,10 @@ const alerta = (texto) => api('POST', '/alerta', { texto }).catch((err) => log('
 async function umPedido(p) {
   if (!(await api('POST', `/${p.id}/pegar`))) return log(`#${p.id} já foi pego`);
   log(`#${p.id}: pagando Bs ${p.bob.toFixed(2)}`);
+  return tentar(p, 1);
+}
+
+async function tentar(p, vez) {
   try {
     const s = await banco.saldo();
     if (s !== null && s < p.bob) {
@@ -40,6 +44,8 @@ async function umPedido(p) {
     await api('POST', `/${p.id}/pago`, r);
   } catch (err) {
     const incerto = err instanceof banco.Incerto;
+    // caiu a sessao antes de confirmar: nada saiu, entra de novo e tenta mais 1 vez
+    if (!incerto && vez === 1 && /deslogou/.test(err.message) && (await reentrar())) { log(`#${p.id}: sessão caiu, entrei de novo, tentando outra vez`); return tentar(p, 2); }
     log(`#${p.id}: ${incerto ? '🚨 INCERTO' : '❌ não pagou'}: ${err.message}`);
     await api('POST', `/${p.id}/falhou`, { motivo: err.message, incerto }).catch((e) => log('⚠️ falhou:', e.message));
     if (/deslogou/.test(err.message)) await alerta('O app do banco deslogou. Entre no celular (código e clave) para o robô voltar a pagar.');

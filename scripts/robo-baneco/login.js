@@ -19,11 +19,21 @@ function clave() {
 
 const naTelaDeLogin = (nos) => /Clave de acceso/.test(a.tudo(nos)) && nos.some((n) => /EditText/.test(n.classe));
 
+// "Sesion expirada" vem como um bloco so (nao da pra achar o Aceptar): fecha e abre o app, cai no login
+async function fecharAviso() {
+  const nos = await a.tela();
+  if (!/Sesi[oó]n expirada/.test(a.tudo(nos))) return nos;
+  await a.sh('am force-stop com.baneco.application');
+  await a.espera(1500);
+  await a.sh('monkey -p com.baneco.application -c android.intent.category.LAUNCHER 1');
+  return a.esperar(/Clave de acceso/, 30000).catch(() => a.tela());
+}
+
 // true = entrou; string = motivo de nao ter entrado
 async function entrar() {
   if (travado) return 'login automático travado depois de um erro: entre na mão e reinicie o robô';
   if (Date.now() - ultima < 5 * 60000) return 'tentou entrar há pouco';
-  const nos = await a.tela();
+  const nos = await fecharAviso();
   if (!naTelaDeLogin(nos)) return true;
   const c = await clave();
   if (!c) return 'sem clave salva (rode tools\\salvar-clave-baneco.cmd)';

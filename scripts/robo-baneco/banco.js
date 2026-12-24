@@ -6,7 +6,7 @@ const a = require('./adb');
 
 const APP = 'com.baneco.application';
 const CONTA = process.env.ROBO_CONTA || '1031224908'; // DON JUAN S.R.L.
-const DESLOGOU = /Tiempo de inactividad|Clave de acceso/;
+const DESLOGOU = /Tiempo de inactividad|Clave de acceso|Sesi[oó]n expirada/;
 const PASTA = '/sdcard/Pictures/DonJuanRobo';
 
 class Seguro extends Error {} // deu ruim ANTES de confirmar: nao pagou
@@ -15,6 +15,13 @@ class Incerto extends Error {} // deu ruim DEPOIS de confirmar: pode ter pago
 const naFrente = async () => /com\.baneco\.application/.test(await a.sh('dumpsys window | grep -m1 mCurrentFocus'));
 const abrir = () => a.sh(`monkey -p ${APP} -c android.intent.category.LAUNCHER 1`);
 const bs = (t) => Number(String(t).replace(/,/g, ''));
+
+// espera na tela, mas se o banco derrubar a sessao no meio para tudo (nada foi pago ainda)
+async function ver(re, ms) {
+  const nos = await a.esperar(new RegExp(`${re.source}|${DESLOGOU.source}`, re.flags), ms);
+  if (DESLOGOU.test(a.tudo(nos)) && !re.test(a.tudo(nos))) throw new Seguro('o app deslogou (sessão expirada)');
+  return nos;
+}
 
 async function logado() {
   return !DESLOGOU.test(a.tudo(await a.tela()));
@@ -69,14 +76,14 @@ async function fotoDeAgora(desc) {
 async function abrirQr() {
   await inicio();
   await a.tocarNo((await a.tela()).find((n) => n.desc === 'QR/Transferir' && n.cy > 2000));
-  await a.tocarNo(a.achar(await a.esperar(/Pagar QR/), /^Pagar QR$/));
-  await a.tocarNo(a.achar(await a.esperar(/QR desde la Galer/), /QR desde la Galer/));
+  await a.tocarNo(a.achar(await ver(/Pagar QR/), /^Pagar QR$/));
+  await a.tocarNo(a.achar(await ver(/QR desde la Galer/), /QR desde la Galer/));
   const fotos = (await a.esperar(/Item Foto|Foto selecionada/)).filter((n) => /^(Item Foto|Foto selecionada)/.test(n.desc))
     .sort((x, y) => x.y1 - y.y1 || x.x1 - y.x1);
   if (!fotos.length || !(await fotoDeAgora(fotos[0].desc))) throw new Seguro(`a foto mais nova da galeria não é o QR do pedido (${fotos[0] && fotos[0].desc})`);
   await a.tocarNo(fotos[0]);
-  await a.tocarNo(a.achar(await a.esperar(/Concluir/), /^Concluir$/));
-  const nos = await a.esperar(/Pago con QR|inv[aá]lid|vencid|no es posible|error/i, 25000);
+  await a.tocarNo(a.achar(await ver(/Concluir/), /^Concluir$/));
+  const nos = await ver(/Pago con QR|inv[aá]lid|vencid|no es posible|error/i, 25000);
   if (!/Pago con QR/.test(a.tudo(nos))) throw new Seguro(`o banco não aceitou o QR: ${a.tudo(nos).replace(/\s+/g, ' ').slice(0, 150)}`);
   return nos;
 }
@@ -93,11 +100,11 @@ async function preencher(bob, nota) {
   const notaCampo = campos().pop();
   if (notaCampo) { await a.tocarNo(notaCampo); await a.digitar(nota); await a.voltar(); await a.espera(1500); }
   await a.tocarNo(a.achar(await a.tela(), /^Cuenta a utilizar/));
-  await a.tocarNo((await a.esperar(new RegExp(CONTA))).find((n) => n.desc.startsWith(CONTA)));
+  await a.tocarNo((await ver(new RegExp(CONTA))).find((n) => n.desc.startsWith(CONTA)));
   await a.espera(1500);
   for (let i = 1; ; i++) {
     await a.tocarNo(a.achar(await a.tela(), /^Continuar$/));
-    nos = await a.esperar(/Estás seguro|demorando|Cod:/, 30000);
+    nos = await ver(/Estás seguro|demorando|Cod:/, 30000);
     if (/Estás seguro/.test(a.tudo(nos))) break;
     if (i >= 3) throw new Seguro('o banco ficou "demorando" 3 vezes (cód. f10000)');
     await a.voltar(); await a.espera(20000);

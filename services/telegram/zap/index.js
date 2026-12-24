@@ -24,7 +24,7 @@ async function zapText(ctx, s, text) {
   return ask(ctx, `É este?\n<b>${esc(showCode(k.codigo))} · ${esc(k.nome)}</b>\nKYC: ${esc(k.estado_kyc)}`, [[sim]]);
 }
 
-// robo acima de 200 usdt (ou depois de falhar) so com o authenticator
+// robo acima de 200 usdt so com o authenticator
 async function codigoRobo(ctx, s, text) {
   if (!totp.verify(ctx.chatId, text)) return ask(ctx, '❌ Código errado ou já usado. Manda o código do Authenticator de novo.', [cancelRow(s)]);
   end(ctx.chatId);
@@ -110,7 +110,9 @@ const ACOES = {
   rec: { vale: (p) => p.status === 'PAGAR' && p.recebe === 'BRL', faz: (ctx, p) => pedidos.recebido(p, ctx.name) },
   pix: { vale: (p) => p.status === 'RECEBIDO' && p.recebe === 'BOB', faz: enviarPix },
   env: { vale: (p) => ['RECEBIDO', 'PAGANDO'].includes(p.status) && p.recebe === 'BRL', faz: enviado },
-  rob: { vale: (p) => p.status === 'RECEBIDO' && p.recebe === 'BRL', faz: (ctx, p) => ask(ctx, `🔐 Código do <b>Authenticator</b> para o robô pagar Bs ${Number(p.bob).toFixed(2)} (#${p.id}):`, [cancelRow(begin(ctx.chatId, 'zap', 'totp', { pedido: p.id }))]) },
+  rob: { vale: (p) => p.status === 'RECEBIDO' && p.recebe === 'BRL', faz: async (ctx, p) => ((await require('../../zap/faixa').de(p).catch(() => 'totp')) === 'auto' // ate 200 usdt libera sem codigo
+    ? require('../../zap/robo').liberar(p, ctx.name)
+    : ask(ctx, `🔐 Código do <b>Authenticator</b> para o robô pagar Bs ${Number(p.bob).toFixed(2)} (#${p.id}):`, [cancelRow(begin(ctx.chatId, 'zap', 'totp', { pedido: p.id }))])) },
 };
 
 async function handleCallback(ctx, cb) {
