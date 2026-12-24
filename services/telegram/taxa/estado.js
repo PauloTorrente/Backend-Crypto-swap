@@ -55,4 +55,13 @@ async function mercado() {
 // reais multiplica, bolivianos divide
 const converter = (valor, moeda, t) => (moeda === 'BRL' ? valor * t.BRL_BOB : valor / t.BOB_BRL);
 
-module.exports = { emUso, ultimaRef, definir, salvarRef, valendo, mercado, converter };
+// sugestao: bob->brl arredondado em centavos (2,0972 vira 2,10) e brl->bob 10 pontos abaixo (2,00)
+const DIFERENCA = () => Number(process.env.CAMBIO_DIFERENCA || 0.10);
+const centavos = (v) => Number(v.toFixed(2));
+const brlBobDe = (bobBrl) => Number((bobBrl - DIFERENCA()).toFixed(4));
+function sugestao(m) {
+  const BOB_BRL = centavos(m.BOB_BRL);
+  return { BOB_BRL, BRL_BOB: brlBobDe(BOB_BRL) };
+}
+
+module.exports = { emUso, ultimaRef, definir, salvarRef, valendo, mercado, converter, DIFERENCA, brlBobDe, sugestao };

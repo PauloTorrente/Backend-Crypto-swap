@@ -27,9 +27,9 @@ async function comando(ctx) {
 
 // as duas opcoes depois do Sim; a taxa vai no botao, assim funciona mesmo depois de reiniciar
 async function opcoes(ctx) {
-  const m = await estado.mercado();
-  return enviar(ctx, `<b>Como quer mudar?</b>\n\n💡 <b>Comissão sugerida</b> (${t.n(m.margin, 3)})\n${t.par(m)}`, [
-    [{ text: '💡 Colocar comissão sugerida', callback_data: `tx:usar:${m.BOB_BRL.toFixed(4)}:${m.BRL_BOB.toFixed(4)}` }],
+  const x = estado.sugestao(await estado.mercado());
+  return enviar(ctx, `<b>Como quer mudar?</b>\n\n💡 <b>Comissão sugerida</b> (diferença de ${t.n(estado.DIFERENCA(), 2)})\n${t.par(x)}`, [
+    [{ text: '💡 Colocar comissão sugerida', callback_data: `tx:usar:${x.BOB_BRL.toFixed(4)}:${x.BRL_BOB.toFixed(4)}` }],
     [{ text: '✏️ Customizar câmbio', callback_data: 'tx:editar' }],
   ]);
 }
@@ -73,7 +73,7 @@ async function taxaText(ctx, s, text) {
   if (s.step === 'bobbrl') {
     s.data.bobBrl = v;
     s.step = 'brlbob';
-    return ask(ctx, `Agora <b>BRL → BOB</b>: multiplica por quanto?\n<i>Mercado: ${t.n(m.BRL_BOB)}</i>`, [cancelRow(s)]);
+    return ask(ctx, `Agora <b>BRL → BOB</b>: multiplica por quanto?\n<i>Sugestão: ${t.n(estado.brlBobDe(v))} (${t.n(estado.DIFERENCA(), 2)} abaixo)</i>`, [cancelRow(s)]);
   }
   s.data.brlBob = v;
   const novo = { BOB_BRL: s.data.bobBrl, BRL_BOB: v };
@@ -100,7 +100,7 @@ async function handleCallback(ctx, cb) {
       await answer();
       const m = await estado.mercado();
       const s = begin(ctx.chatId, 'taxa', 'bobbrl');
-      return await ask(ctx, `✏️ <b>BOB → BRL</b>: divide por quanto?\n<i>Mercado: ${t.n(m.BOB_BRL)}</i>`, [cancelRow(s)]);
+      return await ask(ctx, `✏️ <b>BOB → BRL</b>: divide por quanto?\n<i>Sugestão: ${t.n(estado.sugestao(m).BOB_BRL)} (mercado: ${t.n(m.BOB_BRL)})</i>`, [cancelRow(s)]);
     }
     if (acao === 'nao') {
       await answer('Ok, nada mudou.');
