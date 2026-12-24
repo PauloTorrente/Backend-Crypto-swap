@@ -13,6 +13,7 @@ const n = (v, d = 2) => Number(v).toLocaleString('pt-BR', { minimumFractionDigit
 const FOTO_MAX = 3 * 1024 * 1024;
 
 function start(ctx) {
+  if (process.env.WHATSAPP_BRL_BOB !== '1') return ctx.sendTo(ctx.chatId, '⏸ BRL → BOB está desligado por enquanto: só BOB → BRL. Volta com WHATSAPP_BRL_BOB=1 no Render.');
   const s = begin(ctx.chatId, 'pagarbob', 'foto');
   return ask(ctx, '🤖 <b>Pagar bolivianos pelo robô</b>\n\nManda a <b>foto do QR de cobrança</b> do cliente (o QR do banco dele, em Bs).', [cancelRow(s)]);
 }

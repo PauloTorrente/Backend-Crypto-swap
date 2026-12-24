@@ -23,8 +23,8 @@ function taxas(mid) {
   return { BOB_BRL, BRL_BOB: BOB_BRL - DIFERENCA(), premium: true };
 }
 
-// brl->bob no whatsapp: ligado pra todos com WHATSAPP_BRL_BOB=1, premium sempre
-const brlBob = async (c) => process.env.WHATSAPP_BRL_BOB === '1' || Boolean(await ler(c && c.telefone));
+// brl->bob desligado por enquanto (pedido do chefe): so volta com WHATSAPP_BRL_BOB=1, pra todos
+const brlBob = async () => process.env.WHATSAPP_BRL_BOB === '1';
 
 // null = cliente normal
 async function taxasDe(c) {
