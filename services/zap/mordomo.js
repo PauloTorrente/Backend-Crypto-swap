@@ -44,7 +44,7 @@ function pedirOk(c, s, d, valor) {
   return zap.botoes(c, l.confirma(credito.reais(valor), quem, credito.reais(s.resta - valor)), [['cred_ok', l.si], ['cred_no', l.no]]);
 }
 
-// cria o pedido ja pago; o pix ainda passa pela aprovacao no telegram
+// cria o pedido ja pago; o pix sai sozinho descontando do credito
 async function pagar(c, d, valor) {
   const uso = (await require('./premium').taxasDe(c).catch(() => null)) || (await estado.emUso().catch(() => null));
   const taxa = uso ? Number(uso.BOB_BRL) : 0;

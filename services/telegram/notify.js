@@ -3,6 +3,7 @@ const fmt = require('./format');
 const receipt = require('../receipt.service');
 const { broadcast, broadcastPhoto } = require('./bot');
 const { confirmarPeloWebhook } = require('./pix/resultado');
+const { lucroDoPix } = require('./pix/lucro');
 
 const notifyLogin = (data) => broadcast(fmt.loginAttempt({ ...data, timestamp: new Date().toISOString() }));
 
@@ -15,7 +16,8 @@ async function notifyGowdEvent(p) {
     console.log('ℹ️ GOWD evento não-Pix:', JSON.stringify(p).slice(0, 1000)); // payload inteiro fica no log
     return broadcast(fmt.gowdOther(p));
   }
-  await broadcast(fmt.gowdEvent(p));
+  const lucro = dir === 'out' && p.status === 'PAID' ? await lucroDoPix(p).catch((err) => console.error('⚠️ Lucro do Pix:', err.message)) : null;
+  await broadcast(fmt.gowdEvent(p, lucro));
   // pix que entrou pode ser o pagamento de um pedido do whatsapp
   if (dir === 'in') await require('../zap/payin').doPix(p).catch((err) => console.error('⚠️ Pix recebido x pedido:', err.message));
   // pix enviado e concluido manda o comprovante em imagem tambem

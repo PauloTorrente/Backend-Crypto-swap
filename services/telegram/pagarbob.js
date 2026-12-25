@@ -78,7 +78,7 @@ async function codigo(ctx, s, text) {
 
 // cria o pedido ja recebido e liberado: o robo pega na proxima volta (15s)
 async function fila(ctx, s) {
-  end(ctx.chatId);
+  if (!end(ctx.chatId)) return null; // ja entrou na fila
   const d = s.data;
   const r = d.vip ? await contatos.achar({ telefone: d.vip.tel }) : await contatos.achar({ user_id: 'telegram-avulso', perfil: 'Avulso (Telegram)' });
   if (r.novo && d.vip) await r.c.update({ perfil: d.vip.nome });

@@ -4,6 +4,7 @@ const path = require('path');
 const db = require('./config/database');
 const router = require('./api/router');
 const exchangeService = require('./api/exchange/exchange.service');
+const andamento = require('./services/andamento');
 const telegram = require('./services/telegram'); // registra a tabela do bot antes do sync
 
 const PORT = process.env.PORT || 3000;
@@ -71,11 +72,20 @@ async function start() {
   }
   if (!require('./middlewares/auth.middleware').jwtSecret()) console.warn('⚠️ JWT_SECRET ausente ou curto: login e rotas de admin desligados');
 
-  app.listen(PORT, () => {
+  const servidor = app.listen(PORT, () => {
     console.log(`🚀 Servidor rodando em http://localhost:${PORT}`);
     logPairRates();
     telegram.setup().catch(err => console.error('🔴 Telegram não iniciou:', err.message));
     setInterval(logPairRates, RATES_LOG_INTERVAL_MS);
+  });
+
+  // deploy novo: o Render da 30s, espera o pix que ta saindo terminar
+  process.once('SIGTERM', async () => {
+    console.log('🛑 Desligando, esperando o que está em andamento...');
+    servidor.close();
+    const sobrou = await andamento.terminar(27000);
+    if (sobrou) console.error(`🔴 Desligou com ${sobrou} tarefa(s) sem terminar`);
+    process.exit(0);
   });
 }
 

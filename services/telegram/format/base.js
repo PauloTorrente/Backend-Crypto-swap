@@ -28,6 +28,9 @@ function fmtDate(iso) {
     .replace(',', '');
 }
 
+// linha do lucro na arte; sem cambio nao mostra nada
+const linhaLucro = (v) => (Number.isFinite(v) ? [`${v < 0 ? 'PREJUIZO -' : 'LUCRO +'} ${fmtMoney(Math.abs(v))}`] : []);
+
 const docOf = (p) => {
   const d = (p && p.document) || {};
   return `${d.type || ''} ${d.number || ''}`.trim() || '-';
@@ -93,4 +96,4 @@ function card(header, highlight, list, footer) {
 const wrapPre = (title, art, extra = '') =>
   `${title}\n<pre>${escapeHtml(art)}</pre>` + (extra ? `\n${extra}` : '');
 
-module.exports = { escapeHtml, str, fmtMoney, fmtDate, docOf, bankOf, line, top, mid, bottom, card, wrapPre };
+module.exports = { escapeHtml, str, fmtMoney, fmtDate, linhaLucro, docOf, bankOf, line, top, mid, bottom, card, wrapPre };

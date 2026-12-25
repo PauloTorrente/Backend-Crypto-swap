@@ -34,28 +34,46 @@ async function vigiar() {
   }
 }
 
+// o cambio andou depois do pix cair: antes ficava parado sem ninguem saber, agora vai pra equipe com o botao
+async function semLucro(p) {
+  const campos = { destino: { ...p.destino, robo_ok: false }, motivo: 'sinal vermelho: o lucro caiu antes do robô pagar' };
+  if (await pedidos.mover(p, 'RECEBIDO', 'RECEBIDO', campos)) await require('../telegram/zap').cartao(p);
+}
+
 async function proximo() {
   visto = Date.now();
   await ensure();
   const lista = await Pedido.findAll({ where: { recebe: 'BRL', status: 'RECEBIDO' }, order: [['id', 'ASC']] });
   let p = null;
   for (const x of lista.filter(serve)) { // liberado sozinho ('auto') para no sinal vermelho; com authenticator paga igual
-    if (x.destino.robo_ok !== 'auto' || (await faixa.lucro(x)) >= faixa.LUCRO_MIN() - 1e-6) { p = x; break; }
+    if (x.destino.robo_ok !== 'auto') { p = x; break; }
+    const lucro = await faixa.lucro(x).catch(() => null); // sem cotacao agora: olha de novo na proxima volta
+    if (lucro === null) continue;
+    if (lucro >= faixa.LUCRO_MIN() - 1e-6) { p = x; break; }
+    await semLucro(x).catch((err) => console.error(`⚠️ Robô #${x.id}:`, err.message));
   }
   return p ? { id: p.id, bob: Number(p.bob), qr: p.destino.foto, nota: `DonJuan ${p.id}` } : null;
 }
 
 // trava o pedido pro robo, assim o botao manual e um segundo robo nao pegam junto
-async function pegar(id) {
+async function pegar(id, { chave } = {}) {
   const p = await Pedido.findByPk(Number(id));
   if (!p || !serve(p)) return false;
-  const ok = await pedidos.mover(p, 'RECEBIDO', 'PAGANDO', { por: 'Robô Baneco' });
-  if (ok) await require('../telegram/zap').cartao(p);
+  if (chave && p.status === 'PAGANDO' && p.destino.pego === chave) return true; // a resposta se perdeu na internet e o robo perguntou de novo
+  const ok = await pedidos.mover(p, 'RECEBIDO', 'PAGANDO', { por: 'Robô Baneco', motivo: null, destino: { ...p.destino, pego: chave || null } });
+  if (ok) require('../telegram/zap').cartao(p).catch((err) => console.error(`⚠️ Cartão #${p.id}:`, err.message)); // o robo nao espera o telegram
   return ok;
 }
 
 // pagou: fecha o pedido, registra o cambio e manda o comprovante do banco pro cliente
-async function pago(id, { transacao, autorizacao, beneficiario, png }) {
+const registrando = new Set(); // o robo repete o aviso se demorar
+async function pago(id, dados) {
+  if (registrando.has(String(id))) return true;
+  registrando.add(String(id));
+  try { return await registrar(id, dados); } finally { registrando.delete(String(id)); }
+}
+
+async function registrar(id, { transacao, autorizacao, beneficiario, png }) {
   const p = await Pedido.findByPk(Number(id));
   if (!p || p.status !== 'PAGANDO') return false;
   const foto = png ? Buffer.from(png, 'base64') : null;

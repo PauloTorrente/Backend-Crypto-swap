@@ -1,5 +1,6 @@
 // robo que paga os bolivianos dos pedidos do whatsapp pelo app do Banco Economico no celular. Rodar: npm run robo
 require('dotenv').config({ path: require('path').join(__dirname, '../../.env') });
+const { randomUUID } = require('crypto');
 const a = require('./adb');
 const banco = require('./banco');
 const login = require('./login');
@@ -16,11 +17,16 @@ function log(...x) {
 }
 
 async function api(metodo, caminho, corpo) {
-  const res = await fetch(`${URL}/api/robo${caminho}`, {
+  const pedir = () => fetch(`${URL}/api/robo${caminho}`, {
     method: metodo,
     headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
     body: corpo ? JSON.stringify(corpo) : undefined,
     signal: AbortSignal.timeout(60000),
+  });
+  const res = await pedir().catch(async (err) => {
+    if (err.name === 'TimeoutError') throw err;
+    await a.espera(2000); // internet piscou: tenta mais uma vez antes de reclamar
+    return pedir().catch((e) => { throw new Error(`${e.message} (${(e.cause && e.cause.code) || 'sem detalhe'})`); });
   });
   if (!res.ok) throw new Error(`servidor ${res.status} em ${caminho}`);
   return (await res.json()).r;
@@ -28,7 +34,7 @@ async function api(metodo, caminho, corpo) {
 const alerta = (texto) => api('POST', '/alerta', { texto }).catch((err) => log('⚠️ alerta:', err.message));
 
 async function umPedido(p) {
-  if (!(await api('POST', `/${p.id}/pegar`))) return log(`#${p.id} já foi pego`);
+  if (!(await api('POST', `/${p.id}/pegar`, { chave: randomUUID() }))) return log(`#${p.id} já foi pego`);
   log(`#${p.id}: pagando Bs ${p.bob.toFixed(2)}`);
   return tentar(p, 1);
 }
@@ -42,6 +48,15 @@ async function avisarPago(p, r) {
       await a.espera(15000);
     }
   }
+}
+
+// sem esse aviso o pedido fica preso em "pagando"
+async function avisarFalha(p, r) {
+  for (let i = 1; i <= 5; i++) {
+    try { return await api('POST', `/${p.id}/falhou`, r); } catch (err) { log(`#${p.id}: ⚠️ não consegui avisar a falha (${i}/5): ${err.message}`); }
+    await a.espera(15000);
+  }
+  return null;
 }
 
 async function tentar(p, vez) {
@@ -61,7 +76,7 @@ async function tentar(p, vez) {
     // caiu a sessao antes de confirmar: nada saiu, entra de novo e tenta mais 1 vez
     if (!incerto && vez === 1 && /deslogou/.test(err.message) && (await reentrar())) { log(`#${p.id}: sessão caiu, entrei de novo, tentando outra vez`); return tentar(p, 2); }
     log(`#${p.id}: ${incerto ? '🚨 INCERTO' : '❌ não pagou'}: ${err.message}`);
-    await api('POST', `/${p.id}/falhou`, { motivo: err.message, incerto }).catch((e) => log('⚠️ falhou:', e.message));
+    await avisarFalha(p, { motivo: err.message, incerto });
     if (/deslogou/.test(err.message)) await alerta('O app do banco deslogou. Entre no celular (código e clave) para o robô voltar a pagar.');
   }
 }

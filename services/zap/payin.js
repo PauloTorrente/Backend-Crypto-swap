@@ -17,6 +17,13 @@ async function primeiraVez(p) {
   }
 }
 
+// cliente pagou o codigo de um pedido que ja foi cancelado ou venceu
+async function fechado(ref, valor) {
+  const desde = new Date(Date.now() - 24 * 3600000);
+  const lista = await Pedido.findAll({ where: { recebe: 'BRL', status: ['CANCELADO', 'EXPIRADO'], createdAt: { [Op.gte]: desde } }, order: [['id', 'DESC']] });
+  return lista.find((x) => (ref ? x.id === ref : Math.abs(Number(x.brl) - valor) < 0.005)) || null;
+}
+
 // so marca se tiver certeza: o txid DJZAP<id> no pix, ou um unico pedido com esse valor
 async function doPix(p) {
   if (!p || p.status !== 'PAID') return null;
@@ -24,12 +31,22 @@ async function doPix(p) {
   if (!(valor > 0)) return null;
   await ensure();
   if (!(await primeiraVez(p))) return null;
-  const lista = await Pedido.findAll({ where: { recebe: 'BRL', status: 'PAGAR', createdAt: { [Op.gte]: new Date(Date.now() - JANELA_MS()) } } });
+  const desde = new Date(Date.now() - JANELA_MS());
+  const lista = await Pedido.findAll({ where: { recebe: 'BRL', status: 'PAGAR', [Op.or]: [{ pix_em: { [Op.gte]: desde } }, { createdAt: { [Op.gte]: desde } }] } }); // pix_em: quem ficou em revisao tem o prazo inteiro
   const tudo = JSON.stringify(p);
-  const pelaRef = lista.find((x) => new RegExp(`DJZAP${x.id}(?!\\d)`).test(tudo));
+  const ref = Number((tudo.match(/DJZAP(\d+)/) || [])[1]) || null;
+  const pelaRef = ref && lista.find((x) => x.id === ref);
   const mesmos = lista.filter((x) => Math.abs(Number(x.brl) - valor) < 0.005);
-  const alvo = pelaRef && Math.abs(Number(pelaRef.brl) - valor) < 0.005 ? pelaRef : mesmos.length === 1 ? mesmos[0] : null;
+  const velho = await fechado(ref, valor);
+  // codigo de outro pedido, ou igual ao cancelado de outro cliente: nao chuta
+  const unico = !ref && mesmos.length === 1 && !(velho && velho.contato_id !== mesmos[0].contato_id) ? mesmos[0] : null;
+  const alvo = pelaRef && Math.abs(Number(pelaRef.brl) - valor) < 0.005 ? pelaRef : unico;
   if (!alvo) {
+    const x = velho || pelaRef;
+    if (x) {
+      await require('../telegram/bot').broadcast(`🚨 Caiu um Pix de R$ ${valor.toFixed(2)} que parece ser do pedido WhatsApp #${x.id} (R$ ${Number(x.brl).toFixed(2)}${velho ? ', já cancelado ou vencido' : ', valor diferente'}). Confira quem pagou e resolva na mão.`);
+      return null;
+    }
     if (mesmos.length > 1) await require('../telegram/bot').broadcast(`⚠️ Pix de R$ ${valor.toFixed(2)} caiu e ${mesmos.length} pedidos do WhatsApp esperam esse valor: marque o certo na mão.`);
     return null;
   }

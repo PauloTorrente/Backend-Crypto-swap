@@ -1,5 +1,5 @@
 // cartoes do /pix (confirmar e resultado)
-const { fmtMoney, fmtDate, card, wrapPre } = require('./base');
+const { fmtMoney, fmtDate, linhaLucro, card, wrapPre } = require('./base');
 const { STATUS_LABEL } = require('./gowd');
 
 const KEY_LABEL = { CPF: 'CPF', CNPJ: 'CNPJ', EMAIL: 'E-mail', PHONE: 'Celular', RANDOM: 'Aleatoria', QRCODE: 'Copia e cola' };
@@ -87,7 +87,13 @@ function pixResult(o, state, r = {}) {
   let extra = '';
   if (state === 'SENT') extra = 'O comprovante chega como aviso <b>PIX ENVIADO</b> quando a GOWD concluir.';
   if (r.status === 'ANALYSIS') extra = '⚠️ Retido para análise: aprove no Internet Banking da GOWD (código por e-mail, prazo 24h).';
-  return wrapPre(title, card(['>>>   ENVIO PIX (BOT)   >>>'], [`- ${fmtMoney(o.amount)}`, label], list), extra);
+  return wrapPre(title, card(['>>>   ENVIO PIX (BOT)   >>>'], [`- ${fmtMoney(o.amount)}`, label, ...linhaLucro(r.lucro)], list), extra);
 }
 
-module.exports = { pixConfirm, pixWizardConfirm, pixResult };
+// cambio BRL -> BOB fechado: os bolivianos sairam
+function cambioFeito(c) {
+  const list = [['Cliente', c.client], ['Recebeu', fmtMoney(c.amount_received, c.currency_received)], ['Margem', `${(c.margin * 100).toFixed(2).replace('.', ',')}%`], ['Data', fmtDate()]];
+  return wrapPre(`📒 <b>Câmbio registrado #${c.id}</b>`, card(['>>>   CAMBIO  FEITO   >>>'], [`- ${fmtMoney(c.amount_delivered, c.currency_delivered)}`, ...linhaLucro(c.profit_brl)], list));
+}
+
+module.exports = { pixConfirm, pixWizardConfirm, pixResult, cambioFeito };

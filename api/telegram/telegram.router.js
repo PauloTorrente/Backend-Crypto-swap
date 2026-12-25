@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const telegram = require('../../services/telegram');
 const { iguais, hmacSha256 } = require('../../services/seguro');
+const { acompanhar } = require('../../services/andamento');
 
 // Comandos do Telegram (/start, /status, /stop). O Telegram manda o segredo neste header.
 router.post('/telegram/webhook', async (req, res) => {
@@ -11,7 +12,8 @@ router.post('/telegram/webhook', async (req, res) => {
   }
   // responde logo senao o telegram reenvia, a IA/kyc demoram
   res.sendStatus(200);
-  telegram.handleUpdate(req.body).catch((err) => {
+  if (repetido(req.rawBody)) return; // o telegram reenvia se a resposta se perder
+  acompanhar(telegram.handleUpdate(req.body)).catch((err) => {
     console.error('⚠️ Telegram: erro ao tratar comando:', err.message);
   });
 });
@@ -27,7 +29,7 @@ router.post('/telegram/aprovacao', async (req, res) => {
   }
 });
 
-// a gowd reenvia se demorar, entao guarda os ultimos avisos pra nao repetir
+// a gowd e o telegram reenviam se demorar, entao guarda os ultimos avisos pra nao repetir
 const vistos = new Set();
 function repetido(corpo) {
   const h = crypto.createHash('sha256').update(corpo || '').digest('hex');
@@ -56,7 +58,7 @@ router.post('/webhooks/gowd', async (req, res) => {
   console.log(`🏦 GOWD event=${p.event || p.type} status=${p.status}`);
   res.json({ returnCode: 'SUCCESS' }); // responde logo, os comprovantes demoram
   if (repetido(req.rawBody)) return;
-  telegram.notifyGowdEvent(p).catch((err) => console.error('⚠️ Aviso da GOWD:', err.message));
+  acompanhar(telegram.notifyGowdEvent(p)).catch((err) => console.error('⚠️ Aviso da GOWD:', err.message));
 });
 
 module.exports = router;

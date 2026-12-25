@@ -21,6 +21,7 @@ const ES = {
   limite: (max) => `Para montos desde ${max} le atiende un asesor.`,
   cotacao: (p) => `💱 Usted envía *${p.envia}*\n✅ Usted recibe *${p.recebe}*\nCambio: ${p.taxa}\n\n¿Confirmamos?`,
   confirmar: 'Confirmar', outro: 'Otro monto', cancelar: 'Cancelar', nova: 'Otro destino',
+  trocar: { botao: 'Cambiar monto', pagou: '¿Ya pagó el código Pix anterior?', nao: 'No, cambiar monto', naoCancelar: 'No, cancelar', sim: 'Sí, ya pagué', naoPague: '⚠️ El código anterior ya no vale: *no lo pague*.' },
   destinoSalvo: (d) => `¿Enviamos el dinero al mismo destino de la última vez?\n${d}`, mesmo: 'Sí, al mismo',
   destino: { BOB: '¿A qué *clave Pix* enviamos sus reales?\nEscríbala aquí (e-mail, celular con +55, clave aleatoria o CPF) o mande la *foto del QR Pix*.', BRL: '¿Dónde quiere recibir sus bolivianos?\nMande aquí la *foto del QR de cobro* de su banco, o escriba banco, cuenta y titular en un solo mensaje.' },
   cred: {
@@ -59,6 +60,7 @@ const PT = {
   limite: (max) => `Para valores acima de ${max}, um atendente fala com você.`,
   cotacao: (p) => `💱 Você envia *${p.envia}*\n✅ Você recebe *${p.recebe}*\nCâmbio: ${p.taxa}\n\nConfirmamos?`,
   confirmar: 'Confirmar', outro: 'Outro valor', cancelar: 'Cancelar', nova: 'Outro destino',
+  trocar: { botao: 'Mudar valor', pagou: 'Você já pagou o código Pix anterior?', nao: 'Não, mudar valor', naoCancelar: 'Não, cancelar', sim: 'Sim, já paguei', naoPague: '⚠️ O código anterior não vale mais: *não pague ele*.' },
   destinoSalvo: (d) => `Enviamos para o mesmo destino da última vez?\n${d}`, mesmo: 'Sim, o mesmo',
   destino: { BOB: 'Para qual *chave Pix* enviamos seus reais?\nEscreva aqui (e-mail, celular com +55, chave aleatória ou CPF) ou mande a *foto do QR Pix*.', BRL: 'Onde quer receber seus bolivianos?\nMande aqui a *foto do QR de cobrança* do seu banco, ou escreva banco, conta e titular em uma só mensagem.' },
   cred: {

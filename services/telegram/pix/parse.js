@@ -5,7 +5,8 @@ const brcode = require('../../pix.brcode');
 function parseAmount(raw) {
   let s = String(raw || '').replace(/^R\$/i, '').trim();
   if (!/^[\d.,]+$/.test(s)) return NaN;
-  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  if (/^[1-9]\d{0,2}(,\d{3})+(\.\d{1,2})?$/.test(s)) s = s.replace(/,/g, ''); // "1,500.00" do jeito boliviano
+  else if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
   else if ((s.match(/\./g) || []).length > 1 || /\.\d{3}$/.test(s)) s = s.replace(/\./g, '');
   const v = Number(s);
   return Number.isFinite(v) ? Math.round(v * 100) / 100 : NaN;

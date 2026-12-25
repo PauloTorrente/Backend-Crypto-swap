@@ -6,6 +6,7 @@ const pedidos = require('./pedidos');
 const { guardar, atual, limpar } = require('./sessao');
 const { pedirDestino, lerDestino } = require('./destino');
 const mordomo = require('./mordomo');
+const troca = require('./trocar');
 const estado = require('../telegram/taxa/estado');
 const { cambioSeguro, brlBob } = require('./premium');
 const pix = require('../telegram/pix');
@@ -63,25 +64,20 @@ async function confirmar(c, s) {
   ]);
 }
 
-// pix pode ja ter sido pago, ai so a equipe cancela
-const podeCancelar = (p) => ['DESTINO', 'REVISAO'].includes(p.status) || (p.status === 'PAGAR' && p.recebe === 'BOB');
-
 // ja tem pedido andando: mostra como esta
 function emAndamento(c, p) {
   const l = t.de(c);
   const lista = [['humano', l.humano]];
   if (p.status === 'DESTINO') lista.unshift([`nova:${p.id}`, l.abrir]);
-  if (podeCancelar(p)) lista.push([`cancelar:${p.id}`, l.cancelar]);
+  if (troca.pode(p)) lista.unshift([`trocar:${p.id}`, l.trocar.botao]);
+  if (troca.podeCancelar(p)) lista.push([`cancelar:${p.id}`, l.cancelar]);
   return zap.botoes(c, l.aberto(p.id, l.estados[p.status]), lista);
 }
 
 async function botaoPedido(c, p, acao, id) {
   if (!p) return menu(c);
   if (p.id !== Number(id)) return emAndamento(c, p);
-  if (acao === 'cancelar' && podeCancelar(p)) {
-    const feito = await pedidos.encerrar(p, 'CANCELADO', 'cliente');
-    return feito || emAndamento(c, p);
-  }
+  if (/^(trocar|cancelar)/.test(acao)) return (await troca.desistir(c, p, acao)) || emAndamento(c, p);
   if (p.status !== 'DESTINO') return emAndamento(c, p);
   if (acao === 'nova') return pedirDestino(c, p);
   if (acao === 'certo') {
@@ -119,7 +115,7 @@ async function receber(c, m) {
   const s = atual(c);
   const p = await pedidos.aberto(c);
   const [acao, id] = String(m.botao || '').split(':');
-  if (['mesmo', 'nova', 'certo', 'cancelar'].includes(acao)) return botaoPedido(c, p, acao, id);
+  if (['mesmo', 'nova', 'certo', 'cancelar', 'cancelarok', 'trocar', 'trocarok'].includes(acao)) return botaoPedido(c, p, acao, id);
   if (!p || (p.destino && p.destino.credito)) { // cliente com credito pode mandar varios pix seguidos
     const r = await mordomo.receber(c, m, texto);
     if (r !== undefined) return r;

@@ -2,6 +2,7 @@
 const { Op } = require('sequelize');
 const fmt = require('../format');
 const { PixOrder, registerCambio, friendlyError } = require('./orders');
+const { fecharDepois } = require('./presos');
 
 // erros que a gowd so da quando o dinheiro nao saiu
 const NAO_SAIU = /not found|não encontrada|Consulta Chave|lookup limit|limit was reached|insufficient|saldo/i;
@@ -58,7 +59,11 @@ async function confirmarPeloWebhook(p, broadcast) {
     { status: ruim ? 'FAILED' : 'SENT', gowd_id: p.id || null, gowd_status: p.status },
     { where: { id: m[0], status: 'SENDING', error: { [Op.ne]: null } } }
   );
-  if (!n) return ruim ? recusadoDepois(m[0], p, broadcast) : false;
+  if (!n && ruim) return recusadoDepois(m[0], p, broadcast);
+  if (!n) { // sem await: os outros avisos do pix nao esperam
+    fecharDepois(m[0], () => confirmarPeloWebhook(p, broadcast)).catch((err) => console.error('⚠️ Pix preso:', err.message));
+    return false;
+  }
   const order = await PixOrder.findByPk(m[0]);
   if (ruim) await broadcast(fmt.pixResult(order, 'FAILED', { status: p.status }));
   else if (order.bob_amount && !order.cambio_id) await registerCambio(order, broadcast, { status: p.status });

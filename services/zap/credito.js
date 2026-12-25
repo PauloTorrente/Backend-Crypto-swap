@@ -4,6 +4,11 @@ const sequelize = require('../../config/database');
 const { Contato, Pedido } = require('./contatos');
 const { ehDono } = require('./telefone');
 const { escapeHtml: esc } = require('../telegram/format');
+const { parseAmount } = require('../telegram/pix/parse');
+const totp = require('../telegram/totp');
+const { begin, end, ask, cancelRow } = require('../telegram/flow/session');
+const { codigoCerto } = require('../telegram/flow/codigo');
+const { broadcast } = require('../telegram/bot');
 const Config = sequelize.models.TelegramConfig || require('../../api/telegram/config.model')(sequelize, DataTypes);
 
 const fim = (tel) => String(tel || '').replace(/\D/g, '').slice(-8);
@@ -51,7 +56,7 @@ async function comando(ctx, text) {
     }
     return ctx.sendTo(ctx.chatId, `💳 <b>Crédito pré-pago no WhatsApp</b>\n${linhas.join('\n') || 'Ninguém com crédito.'}\n\nRenovar: <code>/credito 59170000000 10000 Sr. Fulano</code>\nTirar: <code>/credito 59170000000 0</code>`);
   }
-  const v = Number(String(valor || '').replace(/\./g, '').replace(',', '.'));
+  const v = parseAmount(valor);
   if (fim(tel).length < 8 || !(v >= 0)) return ctx.sendTo(ctx.chatId, '❌ Use: <code>/credito 59170000000 10000 Sr. Fulano</code>');
   if (v === 0) {
     await Config.destroy({ where: { chave: chave(tel) } });
@@ -59,8 +64,18 @@ async function comando(ctx, text) {
   }
   const velho = await ler(tel);
   const nome = trato.join(' ').slice(0, 40) || (velho && velho.trato) || '';
-  await Config.upsert({ chave: chave(tel), valor: JSON.stringify({ tel: tel.replace(/\D/g, ''), total: v, desde: new Date().toISOString(), trato: nome }), por: ctx.name });
-  return ctx.sendTo(ctx.chatId, `✅ Crédito do ${fim(tel)}${nome ? ` (${esc(nome)})` : ''} renovado: <b>${reais(v)}</b>, por ${esc(ctx.name)}.`);
+  if (!totp.secretFor(ctx.chatId)) return ctx.sendTo(ctx.chatId, '⛔ Este chat não tem Google Authenticator configurado para dar crédito.');
+  const s = begin(ctx.chatId, 'credito', 'totp', { tel: tel.replace(/\D/g, ''), total: v, trato: nome });
+  return ask(ctx, `💳 Crédito de <b>${reais(v)}</b> para <b>${esc(nome || 'cliente')}</b> (${s.data.tel})\n⚠️ Os Pix dele saem <b>sozinhos, sem código</b>, até acabar o saldo.\n\n🔐 Manda o <b>código do Authenticator</b> para confirmar.`, [cancelRow(s)]);
 }
 
-module.exports = { saldoDe, conferir, comando, reais };
+// com credito o pix sai sem codigo, entao o codigo e pedido aqui, na hora de dar o credito
+async function codigo(ctx, s, text) {
+  if (!(await codigoCerto(ctx, s, text, 'dar crédito a um cliente'))) return null;
+  if (!end(ctx.chatId)) return null;
+  const { tel, total, trato } = s.data;
+  await Config.upsert({ chave: chave(tel), valor: JSON.stringify({ tel, total, desde: new Date().toISOString(), trato }), por: ctx.name });
+  return broadcast(`✅ Crédito do ${fim(tel)}${trato ? ` (${esc(trato)})` : ''} renovado: <b>${reais(total)}</b>, por ${esc(ctx.name)}.`);
+}
+
+module.exports = { saldoDe, conferir, comando, codigo, reais };

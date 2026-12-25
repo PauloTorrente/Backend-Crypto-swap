@@ -3,6 +3,7 @@ const express = require('express');
 const robo = require('../../services/zap/robo');
 const saldo = require('../../services/telegram/saldo');
 const { iguais } = require('../../services/seguro');
+const { acompanhar } = require('../../services/andamento');
 
 const router = express.Router();
 
@@ -13,7 +14,7 @@ router.use((req, res, next) => {
 });
 
 const rota = (fn) => async (req, res) => {
-  try { res.json({ ok: true, r: await fn(req) }); } catch (err) {
+  try { res.json({ ok: true, r: await acompanhar(fn(req)) }); } catch (err) {
     console.error('⚠️ Robô:', err.message);
     res.status(500).json({ ok: false, erro: err.message });
   }
@@ -21,9 +22,9 @@ const rota = (fn) => async (req, res) => {
 
 router.get('/proximo', rota(() => robo.proximo()));
 router.get('/preparar', rota(() => robo.preparar()));
-router.get('/saldo', rota(() => saldo.querem()));
+router.get('/saldo', rota(async () => saldo.querem()));
 router.post('/saldo', rota((req) => saldo.chegou(req.body || {})));
-router.post('/:id/pegar', rota((req) => robo.pegar(req.params.id)));
+router.post('/:id/pegar', rota((req) => robo.pegar(req.params.id, req.body || {})));
 router.post('/:id/pago', rota((req) => robo.pago(req.params.id, req.body || {})));
 router.post('/:id/falhou', rota((req) => robo.falhou(req.params.id, req.body || {})));
 router.post('/alerta', rota((req) => robo.alerta((req.body || {}).texto)));

@@ -40,6 +40,8 @@ async function handleMessage(ctx, msg, text) {
       await cobro().cobroText(ctx, s, text);
     } else if (s.kind === 'taxa' && text) {
       await taxa().taxaText(ctx, s, text);
+    } else if (s.kind === 'credito') {
+      if (text) await require('../../zap/credito').codigo(ctx, s, text);
     } else if (s.kind === 'zap' && text) {
       await zap().zapText(ctx, s, text);
     } else if (text) {
@@ -58,6 +60,10 @@ async function handleCallback(ctx, cb) {
   const s = current(ctx.chatId);
   const answer = (text) => ctx.api('answerCallbackQuery', { callback_query_id: cb.id, ...(text && { text }) });
   if (!s || s.nonce !== nonce) return answer('Essa conversa expirou. Comece de novo.');
+  // 2 toques rapidos chegam juntos, antes dos botoes sumirem: so o primeiro vale
+  s.clicados = s.clicados || new Set();
+  if (s.clicados.has(cb.message.message_id)) return answer();
+  s.clicados.add(cb.message.message_id);
   await answer();
   // tira os botoes pra ninguem clicar 2x
   await ctx.api('editMessageReplyMarkup', {

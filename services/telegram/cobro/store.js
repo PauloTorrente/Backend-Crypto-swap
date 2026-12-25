@@ -6,6 +6,7 @@ const baneco = require('../../baneco.service');
 const gowd = require('../../gowd.service');
 const fmt = require('../format');
 const { broadcast } = require('../bot');
+const { fechando } = require('../../andamento');
 
 const Cobro = require('../../../api/cobros/cobro.model')(sequelize, DataTypes);
 
@@ -112,6 +113,7 @@ async function conferirPendentes() {
 function scheduleCobros() {
   if (!baneco.configured()) return;
   setTimeout(async () => {
+    if (fechando()) return; // o servidor novo ja cuida
     await conferirPendentes().catch((err) => console.error('⚠️ Cobros:', err.message));
     scheduleCobros();
   }, POLL_MS);

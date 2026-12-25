@@ -52,35 +52,26 @@ async function recipients() {
   return [...new Set([...FIXED_CHAT_IDS, ...subs])];
 }
 
+// um chat com erro nao pode calar os outros
+async function paraTodos(oque, fn) {
+  for (const chatId of await recipients()) {
+    try { await fn(chatId); } catch (err) { console.error(`⚠️ Telegram, ${oque} (${chatId}):`, err.message); }
+  }
+}
+
 // manda pra todos, nunca da throw pra nao derrubar quem chamou
 async function broadcast(text, replyMarkup) {
   if (!enabled()) return;
-  try {
-    for (const chatId of await recipients()) {
-      const res = await sendTo(chatId, text, replyMarkup);
-      if (res.status === 403) await Subscriber.destroy({ where: { chat_id: chatId } }); // bloqueou o bot
-    }
-  } catch (err) {
-    console.error('⚠️ Falha ao notificar Telegram:', err.message);
-  }
+  return paraTodos('notificar', async (chatId) => {
+    const res = await sendTo(chatId, text, replyMarkup);
+    if (res.status === 403) await Subscriber.destroy({ where: { chat_id: chatId } }); // bloqueou o bot
+  });
 }
 
 // mesma coisa mas com imagem png
 async function broadcastPhoto(png, caption, filename = 'comprovante.png') {
   if (!enabled()) return;
-  try {
-    for (const chatId of await recipients()) {
-      const form = new FormData();
-      form.append('chat_id', chatId);
-      form.append('caption', caption);
-      form.append('parse_mode', 'HTML');
-      form.append('photo', new Blob([png], { type: 'image/png' }), filename);
-      const res = await fetch(`${API}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(20000) });
-      if (!res.ok) console.error(`⚠️ Telegram sendPhoto ${res.status}: ${await res.text()}`);
-    }
-  } catch (err) {
-    console.error('⚠️ Falha ao enviar comprovante pro Telegram:', err.message);
-  }
+  return paraTodos('mandar foto', (chatId) => sendPhoto(chatId, png, caption, filename));
 }
 
 // manda uma imagem pra um chat so, com botoes se precisar

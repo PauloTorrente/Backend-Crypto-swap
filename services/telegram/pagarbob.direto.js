@@ -45,7 +45,7 @@ function pedirCodigo(ctx, s, m) {
 }
 
 async function fila(ctx, s) {
-  end(ctx.chatId);
+  if (!end(ctx.chatId)) return null; // ja entrou na fila
   const { bob, foto, motivo: m } = s.data;
   const r = await achar({ user_id: 'telegram-direto', perfil: 'Transferência direta (Telegram)' });
   await ensure();

@@ -5,6 +5,7 @@ const contatos = require('./contatos');
 const pedidos = require('./pedidos');
 const conversa = require('./conversa');
 const { PixOrder } = require('../telegram/pix');
+const { acompanhar, fechando } = require('../andamento');
 const avisos = () => require('../telegram/zap'); // tarde pra nao dar require circular
 
 const VELHA_MS = 15 * 60000; // a meta reenvia mensagem antiga, essas a gente ignora
@@ -19,7 +20,7 @@ function repetida(id) {
 }
 
 function emFila(chave, fn) {
-  const p = (filas.get(chave) || Promise.resolve()).then(fn).catch((err) => console.error('⚠️ WhatsApp:', err.message));
+  const p = acompanhar((filas.get(chave) || Promise.resolve()).then(fn)).catch((err) => console.error('⚠️ WhatsApp:', err.message));
   filas.set(chave, p);
   p.finally(() => { if (filas.get(chave) === p) filas.delete(chave); });
 }
@@ -85,7 +86,7 @@ async function prazoPix(p) {
 async function conferirPedido(p) {
   if (p.status === 'RECEBIDO') {
     const o = p.pix_order_id && (await PixOrder.findByPk(p.pix_order_id));
-    return o && o.status === 'SENT' ? pedidos.concluir(p, o.requested_by) : null;
+    return o && o.status === 'SENT' ? pedidos.concluir(p, o.requested_by) : require('./parados').conferir(p, o);
   }
   if (p.cobro_id && (await pedidos.conferirCobro(p))) return null;
   const desde = new Date((p.status === 'PAGAR' && p.pix_em) || p.createdAt).getTime();
@@ -105,6 +106,7 @@ async function conferir() {
 function scheduleZap() {
   if (!zap.configured()) return;
   setTimeout(async () => {
+    if (fechando()) return; // o servidor novo ja cuida
     await conferir().catch((err) => console.error('⚠️ Pedidos WhatsApp:', err.message));
     scheduleZap();
   }, 15000);

@@ -41,4 +41,7 @@ function acharChaves(texto) {
   return k ? [k] : [];
 }
 
-module.exports = { acharChaves };
+// chave e dado pessoal: no log so aparece o final
+const mascarar = (k) => `•••${String(k || '').slice(-4)}`;
+
+module.exports = { acharChaves, mascarar };

@@ -5,7 +5,7 @@ const { end, ask, cancelRow, esc } = require('./session');
 
 const MAX = 3;
 
-async function codigoCerto(ctx, s, text) {
+async function codigoCerto(ctx, s, text, para = 'liberar o robô') {
   if (totp.verify(ctx.chatId, text)) return true;
   s.data.erros = (s.data.erros || 0) + 1;
   if (s.data.erros < MAX) {
@@ -14,7 +14,7 @@ async function codigoCerto(ctx, s, text) {
   }
   end(ctx.chatId);
   await ctx.sendTo(ctx.chatId, `⛔ Código errado ${MAX} vezes: cancelado, nada foi pago.`);
-  await broadcast(`🚨 <b>Código do Authenticator errado ${MAX}x</b> para liberar o robô\nUsuário: ${esc(ctx.name)} · Chat: <code>${esc(ctx.chatId)}</code>`);
+  await broadcast(`🚨 <b>Código do Authenticator errado ${MAX}x</b> para ${para}\nUsuário: ${esc(ctx.name)} · Chat: <code>${esc(ctx.chatId)}</code>`);
   return false;
 }
 

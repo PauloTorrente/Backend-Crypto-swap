@@ -22,6 +22,8 @@ async function lucro(p) {
 // 'auto', 'totp' ou 'pessoal'; sem lucro bom nunca vai sozinho
 async function de(p) {
   if (p.destino && p.destino.direto) return 'totp'; // sem cambio nunca vai sem codigo
+  // credito pre-pago: o codigo foi pedido no /credito, aqui sai sozinho em qualquer valor (sem cambio definido vai pra equipe)
+  if (p.destino && p.destino.credito) return Number(p.taxa) > 0 ? 'auto' : 'totp';
   const v = await usdt(p);
   if (v >= PESSOAL()) return 'pessoal';
   if (v > AUTO()) return 'totp';

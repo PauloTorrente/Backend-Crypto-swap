@@ -46,6 +46,7 @@ async function setup() {
   require('../relatorio').agendarRevisao(); // revisao da conciliacao a cada 10 min, so no log
   scheduleTaxa();
   scheduleZap();
+  require('./pix/presos').agendar(broadcast);
   if (!hasPassword()) console.error('🔴 BOT_ACCESS_PASSWORD vazio: ninguém consegue se cadastrar no bot!');
   const base = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
   if (!base) {

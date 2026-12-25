@@ -82,7 +82,7 @@ async function registerCambio(order, edit, r) {
       note: `Pix via bot (${order.requested_by}) ${order.id}`,
     });
     await order.update({ cambio_id: c.id });
-    await edit(fmt.pixResult(order, 'SENT', r) + `\n📒 Câmbio registrado: <b>#${c.id}</b> · lucro ${fmt.escapeHtml(fmt.money(c.profit_brl))}`);
+    await edit(fmt.pixResult(order, 'SENT', { ...r, lucro: c.profit_brl }) + `\n📒 Câmbio registrado: <b>#${c.id}</b>`);
   } catch (err) {
     console.error('⚠️ Pix enviado mas câmbio não registrado:', err.message);
     await edit(fmt.pixResult(order, 'SENT', r) + '\n⚠️ <b>Câmbio NÃO registrado</b>: registre pela tela de câmbios.');

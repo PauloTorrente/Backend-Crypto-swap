@@ -84,7 +84,7 @@ async function enviado(ctx, p) {
     amount_delivered: Number(p.bob), note: `WhatsApp #${p.id} (${ctx.name})`,
   }).catch((err) => console.error('⚠️ Câmbio do WhatsApp:', err.message));
   if (!r) return broadcast(`⚠️ <b>Câmbio do pedido WhatsApp #${p.id} NÃO registrado</b>: registre pela tela de câmbios.`);
-  await broadcast(`📒 Câmbio registrado: <b>#${r.id}</b> · lucro ${esc(fmt.money(r.profit_brl))}`);
+  await broadcast(fmt.cambioFeito(r));
   return comprovanteBob(p, r, c);
 }
 

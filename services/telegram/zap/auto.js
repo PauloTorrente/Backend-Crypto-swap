@@ -1,4 +1,4 @@
-// pix automatico do whatsapp: ate 200 usdt e com lucro bom sai sem authenticator (ver zap/faixa)
+// pix automatico do whatsapp: ate 200 usdt com lucro bom, ou cliente com credito, sai sem authenticator (ver zap/faixa)
 const bot = require('../bot');
 const fmt = require('../format');
 const pix = require('../pix');
@@ -28,7 +28,7 @@ async function tentar(p) {
   // trava: se alguem ja abriu o pix na mao, desiste
   const [n] = await contatos.Pedido.update({ pix_order_id: order.id }, { where: { id: p.id, status: 'RECEBIDO', pix_order_id: null } });
   if (!n) { await order.update({ status: 'CANCELED', error: 'aberto na mão antes' }); return false; }
-  const res = await bot.sendTo(chatId, `🤖 <b>Pix automático</b> · WhatsApp #${p.id} (até ${faixa.AUTO()} USDT, sem authenticator)\n` +
+  const res = await bot.sendTo(chatId, `🤖 <b>Pix automático</b> · WhatsApp #${p.id} (${p.destino.credito ? 'crédito pré-pago' : `até ${faixa.AUTO()} USDT`}, sem authenticator)\n` +
     `${fmt.escapeHtml(fmt.money(valor))} para <code>${fmt.escapeHtml(p.destino.chave)}</code>`);
   let cardId = null;
   try { cardId = (await res.json()).result.message_id; } catch { /* sem cartao, o pix sai igual */ }

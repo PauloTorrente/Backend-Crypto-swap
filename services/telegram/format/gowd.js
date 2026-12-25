@@ -1,5 +1,5 @@
 // mensagens dos avisos da gowd e do /saldo
-const { escapeHtml, str, fmtMoney, fmtDate, docOf, bankOf, card, wrapPre } = require('./base');
+const { escapeHtml, str, fmtMoney, fmtDate, linhaLucro, docOf, bankOf, card, wrapPre } = require('./base');
 
 const STATUS_LABEL = {
   PAID: '[ OK ] CONCLUIDO',
@@ -31,7 +31,7 @@ const pixKeyOf = (person) => {
 };
 
 // Postbacks da GOWD (ORDER-PAYIN.* / ORDER-PAYOUT.* / LOAD / TRANSFER)
-function gowdEvent(p) {
+function gowdEvent(p, lucro) {
   const event = p.event || '';
   const status = p.status || '';
   const amount = p.amount || {};
@@ -58,7 +58,7 @@ function gowdEvent(p) {
 
   const art = card(
     header,
-    [`${saida ? '-' : '+'} ${valor}`, STATUS_LABEL[status] || status],
+    [`${saida ? '-' : '+'} ${valor}`, STATUS_LABEL[status] || status, ...linhaLucro(lucro)],
     list,
     [event || p.type].filter(Boolean)
   );

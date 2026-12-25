@@ -5,6 +5,8 @@ const totp = require('../totp');
 const noturno = require('../noturno');
 const { PixOrder, maxValue, maxLabel, MAX_CODE_TRIES, pendingCode, canSend, expired, registerCambio, sentToday, DAILY_LIMIT } = require('./orders');
 const { salvar, falhou } = require('./resultado');
+const { acompanhar } = require('../../andamento');
+const { mascarar } = require('./chave');
 
 const editCard = (api, chatId, messageId, text) =>
   api('editMessageText', { chat_id: chatId, message_id: messageId, text, parse_mode: 'HTML' });
@@ -87,7 +89,7 @@ async function payout(order, edit, tries = 3) {
 }
 
 // aqui manda o pix de verdade
-async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer: responder = async () => {} }) {
+async function enviarAgora({ order, chatId, cardId, name, api, broadcast, answer: responder = async () => {} }) {
   const { id } = order;
   // telegram fora do ar nao pode atrapalhar o pix
   const calmo = (fn) => (text) => fn(text).catch((err) => console.error('⚠️ Telegram no Pix:', err.message));
@@ -123,7 +125,7 @@ async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer: 
   const salvo = await salvar(order, { status: failed ? 'FAILED' : 'SENT', gowd_id: r.id, gowd_status: r.status, error: r.errorMessage || null });
   await cartao; // senao o "enviando" podia chegar depois do resultado
   await edit(fmt.pixResult(order, failed ? 'FAILED' : 'SENT', r));
-  console.log(`💸 Pix bot: ${order.id} ${order.amount} -> ${order.pix_key} status=${r.status} por ${name}`);
+  console.log(`💸 Pix bot: ${order.id} ${order.amount} -> ${mascarar(order.pix_key)} status=${r.status} por ${name}`);
   if (failed) return null;
   if (!salvo) await broadcast(`🚨 <b>O Pix ${id} SAIU mas não ficou salvo no banco.</b> Não mande de novo.`);
   if (order.bob_amount) await registerCambio(order, edit, r);
@@ -138,5 +140,7 @@ async function sendOrder({ order, chatId, cardId, name, api, broadcast, answer: 
       `${fmt.escapeHtml(fmt.money(order.amount))} para <code>${fmt.escapeHtml(order.pix_key)}</code>`
   );
 }
+
+const sendOrder = (x) => acompanhar(enviarAgora(x)); // deploy no meio espera terminar
 
 module.exports = { editCard, handlePixCallback, sendOrder };

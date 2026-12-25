@@ -50,7 +50,8 @@ const oculto = (x) => (String(x).includes('@') ? String(x).replace(/^(.{2}).*@/,
 const mostrarDestino = (d) => (d.chave ? `Pix ${oculto(d.chave)}` : d.texto.replace(/\d[\d-]{4,}/g, oculto));
 
 // cobra direto, sem esperar o kyc; quem ja pagou antes (credito) pula o QR
-async function definirDestino(p, destino) {
+async function definirDestino(p, escolhido) {
+  const destino = { ...escolhido, credito: undefined }; // destino salvo de pedido antigo nao traz o credito junto
   const cred = await credito.conferir(await contatoDe(p), p);
   if (cred && cred.cabe) {
     if (!(await mover(p, 'DESTINO', 'RECEBIDO', { destino: { ...destino, credito: true }, por: 'crédito pago antes' }))) return false;
