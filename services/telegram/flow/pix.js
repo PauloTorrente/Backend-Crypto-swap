@@ -3,7 +3,7 @@ const pix = require('../pix');
 const brcode = require('../../pix.brcode');
 const dinamico = require('../../pix.dinamico');
 const kyc = require('../kyc.client');
-const { end, btn, cancelRow, ask, esc } = require('./session');
+const { end, btn, cancelRow, ask, esc, nomeValido } = require('./session');
 const { startPix, pixSearch, pixAskKey, pixSetKey, pixAskBob } = require('./pix.ask');
 const { pixConfirm } = require('./pix.confirm');
 const { showCode, KEY_LABEL } = require('./pix.check');
@@ -20,7 +20,7 @@ async function pixText(ctx, s, text) {
     }
     case 'rapidoname': {
       const nome = text.replace(/\s+/g, ' ').slice(0, 80);
-      if (nome.length < 2) return ask(ctx, 'Manda o nome do cliente, ou pula:', [[btn(s, '⏭ Pular (avulso)', 'semnome')], cancelRow(s)]);
+      if (!nomeValido(nome)) return ask(ctx, '❌ Manda o <b>nome e sobrenome</b> do cliente (sai no comprovante):', [cancelRow(s)]);
       s.data.client = { kind: 'RAPIDO', nome };
       return pixAskKey(ctx, s);
     }
@@ -93,14 +93,7 @@ async function pixButton(ctx, s, action, arg) {
   }
   if (action === 'who' && arg === 'rapido') {
     s.step = 'rapidoname';
-    return ask(ctx, '⚡ <b>Câmbio rápido</b>: cliente que passa uma vez, sem KYC.\nNome do cliente (opcional):', [
-      [btn(s, '⏭ Pular (avulso)', 'semnome')],
-      cancelRow(s),
-    ]);
-  }
-  if (action === 'semnome' && s.step === 'rapidoname') {
-    s.data.client = { kind: 'RAPIDO', nome: 'Avulso' };
-    return pixAskKey(ctx, s);
+    return ask(ctx, '⚡ <b>Câmbio rápido</b>: cliente que passa uma vez, sem KYC.\n👤 Manda o <b>nome completo</b> do cliente (sai no comprovante):', [cancelRow(s)]);
   }
   if (action === 'cli' && s.step === 'search') {
     const c = (s.data.results || [])[Number(arg)];

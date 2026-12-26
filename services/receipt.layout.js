@@ -107,4 +107,4 @@ function sectionsFrom(p) {
   return s.map((sec) => ({ ...sec, rows: sec.rows.filter(([, v]) => v) })).filter((sec) => sec.rows.length);
 }
 
-module.exports = { C, W, PAD, esc, money, dateTime, wrap, sectionsFrom };
+module.exports = { C, W, PAD, esc, money, dateTime, doc, wrap, sectionsFrom };

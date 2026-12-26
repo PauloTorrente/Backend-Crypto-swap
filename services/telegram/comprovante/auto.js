@@ -9,7 +9,7 @@ async function pngsDoPix(p) {
   if (!o || !o.cambio_id) return null;
   const c = await Cambio.findByPk(o.cambio_id);
   if (!serve(c)) return null;
-  const client = { name: o.client_name, e2e: p.endToEndId };
+  const client = { name: o.client_name, e2e: p.endToEndId, para: p.receiver, codigo: o.client_kind === 'KYC' ? String(o.client_code || '').replace(/\.0+$/, '') : null };
   return { usdt: comprovanteCambio(c, client), cambio: comprovanteCambioValores(c, client) };
 }
 

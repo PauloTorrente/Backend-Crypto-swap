@@ -80,7 +80,7 @@ async function enviado(ctx, p) {
   if (p.destino && p.destino.direto) return null; // transferencia direta: sem cambio, sem lucro e sem cliente
   const c = await pedidos.contatoDe(p);
   const r = await cambios.create({
-    client: contatos.rotulo(c), currency_received: 'BRL', amount_received: Number(p.brl),
+    client: p.destino?.cliente || contatos.rotulo(c), currency_received: 'BRL', amount_received: Number(p.brl),
     amount_delivered: Number(p.bob), note: `WhatsApp #${p.id} (${ctx.name})`,
   }).catch((err) => console.error('⚠️ Câmbio do WhatsApp:', err.message));
   if (!r) return broadcast(`⚠️ <b>Câmbio do pedido WhatsApp #${p.id} NÃO registrado</b>: registre pela tela de câmbios.`);
@@ -91,7 +91,7 @@ async function enviado(ctx, p) {
 // reais recebidos e bolivianos enviados: comprovante pra equipe e pro cliente
 async function comprovanteBob(p, r, c) {
   let png = null;
-  try { png = serveValores(r) && comprovanteCambioValores(r, { name: c.kyc_nome || contatos.rotulo(c) }); } catch (err) { console.error('⚠️ Comprovante BRL->BOB:', err.message); }
+  try { png = serveValores(r) && comprovanteCambioValores(r, { name: p.destino?.cliente || c.kyc_nome || contatos.rotulo(c) }); } catch (err) { console.error('⚠️ Comprovante BRL->BOB:', err.message); }
   if (png) await broadcastPhoto(png, `🧾 <b>Comprovante de câmbio</b> · WhatsApp #${p.id}`, `cambio-zap-${p.id}.png`).catch((err) => console.error('⚠️ Comprovante BRL->BOB:', err.message));
   const foi = png && (await require('../../zap/comprovante').doPedido(p, png, 'cambioBob').catch(() => false));
   if (!foi) await pedidos.dizer(p, (x, l, res) => require('../../zap/api').texto(x, l.concluido(res))); // sem comprovante pelo menos avisa

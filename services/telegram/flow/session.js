@@ -43,4 +43,7 @@ function ask(ctx, text, keyboard) {
 
 const esc = fmt.escapeHtml;
 
-module.exports = { begin, current, end, active, btn, cancelRow, ask, esc };
+// nome que vai no comprovante: precisa de nome e sobrenome, e avulso nao vale
+const nomeValido = (nome) => /\p{L}{2,}.*\s\p{L}/u.test(nome) && !/^avulso\b/i.test(nome);
+
+module.exports = { begin, current, end, active, btn, cancelRow, ask, esc, nomeValido };

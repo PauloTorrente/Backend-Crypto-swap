@@ -52,8 +52,9 @@ async function cartao(p) {
     const titulo = p.status === 'RECEBIDO' ? '⏳ <b>Falta pagar</b>' : TITULO[p.status];
     return broadcast(`${titulo} · #${p.id}\n${require('../pagarbob.direto').resumo(p)}${p.motivo ? `\n⚠️ ${esc(p.motivo)}` : ''}`, teclado(p, c));
   }
+  const lucro = await require('./lucro').linha(p); // tarde pra nao dar require circular
   return broadcast(
-    `${TITULO[p.status]} · WhatsApp #${p.id}\n${quem(c)}\n\n📥 Cliente envia: <b>${r.envia}</b>\n📤 Cliente recebe: <b>${r.recebe}</b>\n💱 Câmbio: ${r.taxa}` +
+    `${TITULO[p.status]} · WhatsApp #${p.id}\n${p.destino?.cliente ? `👤 <b>${esc(p.destino.cliente)}</b>` : quem(c)}\n\n📥 Cliente envia: <b>${r.envia}</b>\n📤 Cliente recebe: <b>${r.recebe}</b>\n💱 Câmbio: ${r.taxa}${lucro}` +
       `${destino(p.destino)}${p.motivo ? `\n⚠️ ${esc(p.motivo)}` : ''}${p.por ? `\n<i>Por: ${esc(p.por)}</i>` : ''}`,
     teclado(p, c)
   );
