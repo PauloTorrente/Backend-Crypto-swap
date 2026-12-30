@@ -49,14 +49,10 @@ async function findByQr(qrId) {
 }
 
 function pagoMsg(c) {
-  const quando = c.paid_at.toLocaleString('pt-BR', { timeZone: 'America/La_Paz' }).replace(',', '');
-  const art = fmt.card(['<<<  $  QR  PAGADO  $  <<<'], [`+ ${fmt.money(c.paid_amount, 'BOB')}`, '[ OK ] CONFIRMADO'], [
-    ['Cliente', c.client_name], ['Pagador', c.payer_name], ['Conta', c.payer_account], ['Banco', c.payer_bank],
-    ['Data', quando], ['Pedido', c.requested_by],
-  ]);
+  const e = fmt.escapeHtml;
   const teste = c.ambiente === 'prd' ? '' : '🧪 <b>Ambiente de teste: não é dinheiro de verdade.</b>\n';
-  const difere = Number(c.paid_amount) === Number(c.amount) ? '' : `⚠️ <b>Valor diferente do cobrado</b> (${fmt.money(c.amount, 'BOB')})\n`;
-  return fmt.wrapPre('💰 <b>Cobro por QR pago</b>', art, `${teste}${difere}🔑 QR: <code>${fmt.escapeHtml(c.qr_id)}</code>`);
+  const difere = Number(c.paid_amount) === Number(c.amount) ? '' : `\n⚠️ <b>Valor diferente do cobrado</b> (${fmt.money(c.amount, 'BOB')})`;
+  return `${teste}💰 <b>${e(c.client_name || c.payer_name || 'Cobro por QR')}</b> · QR pago\n<b>+ ${fmt.money(c.paid_amount, 'BOB')}</b>${c.payer_name ? `\n💵 Pago por: ${e(c.payer_name)}` : ''}${difere}\n<i>pedido por ${e(c.requested_by)}</i>`;
 }
 
 // webhook e consulta podem chegar juntos: so quem mudar a linha manda o aviso
@@ -73,7 +69,7 @@ async function marcarPago(cobro, p) {
   const zap = require('../../zap/pedidos');
   const ped = await zap.Pedido.findOne({ where: { cobro_id: cobro.id, status: 'PAGAR' } }).catch(() => null);
   if (ped) zap.conferirCobro(ped).catch((err) => console.error(`⚠️ Pedido do QR ${cobro.id}:`, err.message));
-  await broadcast(pagoMsg(cobro)); // por ultimo: o pix do cliente nao espera o aviso
+  else await broadcast(pagoMsg(cobro)); // pedido do whatsapp ja tem o cartao dele
 }
 
 // confere no banco e atualiza o status

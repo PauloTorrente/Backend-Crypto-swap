@@ -8,8 +8,9 @@ const { salvar, falhou } = require('./resultado');
 const { acompanhar } = require('../../andamento');
 const { mascarar } = require('./chave');
 
-const editCard = (api, chatId, messageId, text) =>
-  api('editMessageText', { chat_id: chatId, message_id: messageId, text, parse_mode: 'HTML' });
+// sem messageId (pix automatico) quem mostra e o cartao do pedido
+const editCard = async (api, chatId, messageId, text) =>
+  (messageId ? api('editMessageText', { chat_id: chatId, message_id: messageId, text, parse_mode: 'HTML' }) : null);
 
 async function handlePixCallback({ cb, isSubscriber, api, broadcast }) {
   const chatId = String(cb.message.chat.id);
@@ -43,16 +44,19 @@ async function handlePixCallback({ cb, isSubscriber, api, broadcast }) {
   if (!totp.secretFor(chatId)) return answer('Este chat não tem Google Authenticator configurado para enviar Pix.'); // sem authenticator nao sai pix na mao
   const min = totp.travado(chatId);
   if (min) return answer(`Muitos códigos errados. Espere ${min} min.`);
-  pendingCode.set(chatId, { orderId: id, tries: 0, cardId: cb.message.message_id, name });
+  const espera = { orderId: id, tries: 0, cardId: cb.message.message_id, name, msgs: [] };
+  pendingCode.set(chatId, espera);
   gowd.aquecer();
   await answer('Manda o código do Google Authenticator.');
-  return api('sendMessage', {
+  const res = await api('sendMessage', {
     chat_id: chatId,
     parse_mode: 'HTML',
     text:
       `🔐 Manda o <b>código do Google Authenticator</b> para enviar ${fmt.escapeHtml(fmt.money(order.amount))}.\n` +
       `<i>${MAX_CODE_TRIES} tentativas. /cancelar para desistir.</i>`,
   });
+  try { espera.msgs.push((await res.json()).result.message_id); } catch { /* sem id, so nao apaga depois */ }
+  return res;
 }
 
 // limite de consulta de chave do banco central (dict): espera e tenta de novo
@@ -131,14 +135,11 @@ async function enviarAgora({ order, chatId, cardId, name, api, broadcast, answer
   if (order.bob_amount) await registerCambio(order, edit, r);
   const nota = require('../nota'); // aqui dentro pra nao dar require circular
   const auto = await require('../nota/auto').autoNota({ order, chatId, name, api }).catch((err) => console.error('⚠️ Nota automática:', err.message));
-  if (!auto && nota.configured()) {
-    await api('sendMessage', { chat_id: chatId, text: '🧾 Emitir nota fiscal deste Pix?', reply_markup: nota.offerButton(order.id) })
+  if (!auto && cardId && nota.configured()) { // botao no proprio cartao, sem mensagem a mais
+    await api('editMessageReplyMarkup', { chat_id: chatId, message_id: cardId, reply_markup: nota.offerButton(order.id) })
       .catch((err) => console.error('⚠️ Oferta de nota:', err.message));
   }
-  return broadcast(
-    `🔔 <b>Pix solicitado pelo bot</b> por ${fmt.escapeHtml(name)}: ` +
-      `${fmt.escapeHtml(fmt.money(order.amount))} para <code>${fmt.escapeHtml(order.pix_key)}</code>`
-  );
+  return null; // a equipe fica sabendo pelo aviso da gowd, com o cliente e quem mandou
 }
 
 const sendOrder = (x) => acompanhar(enviarAgora(x)); // deploy no meio espera terminar

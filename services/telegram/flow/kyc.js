@@ -60,7 +60,7 @@ async function kycTyped(ctx, s, text) {
 
 async function kycRead(ctx, s) {
   s.step = 'reading';
-  await ctx.sendTo(ctx.chatId, '🤖 Lendo os dados...');
+  await ask(ctx, '🤖 Lendo os dados...');
   const ex = s.data.reading ? (await s.data.reading) || {} : { error: 'sem foto' };
   const files = [s.data.front, s.data.back].filter(Boolean);
   s.data.f = { nome: '', tipo: null, numero: '', nascimento: '', endereco: '', telefone: '', plataforma: 'WHATSAPP', obs: '' };

@@ -23,19 +23,23 @@ const SIM_NAO = {
   ],
 };
 
-// tira os botoes mas deixa o relatorio no chat
-async function fechar() {
+// alguem respondeu: a pergunta vira o texto da resposta, ou some se nao tiver texto; devolve quantas tinha
+async function fechar(texto) {
   const abertas = perguntas;
   perguntas = [];
-  for (const p of abertas) await api('editMessageReplyMarkup', { ...p, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+  for (const p of abertas) {
+    await (texto ? api('editMessageText', { ...p, text: texto, parse_mode: 'HTML' }) : api('deleteMessage', p)).catch(() => {});
+  }
+  return abertas.length;
 }
 
 async function perguntar(texto) {
+  // ninguem respondeu a anterior: a nova fica no lugar dela
   await fechar();
   const subs = await Subscriber.findAll({ attributes: ['chat_id'], where: { aprovado: true } });
   for (const { chat_id } of subs) {
     try {
-      const r = await api('sendMessage', { chat_id, text: `${texto}\n\n${t.PERGUNTA}`, parse_mode: 'HTML', reply_markup: SIM_NAO });
+      const r = await api('sendMessage', { chat_id, text: `${texto}\n${t.PERGUNTA}`, parse_mode: 'HTML', reply_markup: SIM_NAO });
       const j = await r.json().catch(() => ({}));
       if (j.result) perguntas.push({ chat_id, message_id: j.result.message_id });
     } catch (err) { console.error('⚠️ Aviso de câmbio:', err.message); }
@@ -65,7 +69,7 @@ async function conferir(agora = Date.now()) {
     console.error('⚠️ Histórico do câmbio:', err.message);
     return { BOB: [], BRL: [] };
   });
-  return perguntar(`${alerta ? `${alerta}\n\n` : ''}${arte.relatorio(ref, m, serie)}\n${t.situacao(m, uso)}${t.porque(ref, m)}`);
+  return perguntar(`${alerta ? `${alerta}\n\n` : ''}${arte.titulo(ref, m)}\n\n${t.usoTexto(uso, m)}\n${arte.detalhes(ref, m, serie, t.porque(ref, m))}`);
 }
 
 function scheduleTaxa() {

@@ -1,6 +1,7 @@
 // guarda em que passo cada chat ta e ajuda a mandar pergunta com botao
 const crypto = require('crypto');
 const fmt = require('../format');
+const faxina = require('./faxina');
 
 const TTL_MS = 15 * 60000;
 
@@ -9,6 +10,7 @@ const sessions = new Map(); // guarda em que passo cada chat ta
 function begin(chatId, kind, step, data = {}) {
   const s = { kind, step, data, nonce: crypto.randomBytes(3).toString('hex'), at: Date.now() };
   sessions.set(String(chatId), s);
+  faxina.zerar(chatId);
   return s;
 }
 
@@ -31,14 +33,17 @@ const btn = (s, text, action, arg = '') => ({ text, callback_data: `f:${s.nonce}
 
 const cancelRow = (s) => [btn(s, '❌ Cancelar', 'x')];
 
-function ask(ctx, text, keyboard) {
-  return ctx.api('sendMessage', {
+async function ask(ctx, text, keyboard) {
+  const s = current(ctx.chatId);
+  const res = await ctx.api('sendMessage', {
     chat_id: ctx.chatId,
     text,
     parse_mode: 'HTML',
     disable_web_page_preview: true,
     ...(keyboard && { reply_markup: { inline_keyboard: keyboard } }),
   });
+  await faxina.anotar(s, ctx, res, Boolean(keyboard));
+  return res;
 }
 
 const esc = fmt.escapeHtml;

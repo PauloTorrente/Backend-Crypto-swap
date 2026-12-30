@@ -1,34 +1,27 @@
-// cartao do resumo de lucro do dia
-const { escapeHtml, card, wrapPre } = require('./base');
+// resumo de lucro do dia
+const { escapeHtml, fmtMoney } = require('./base');
 
-const br = (v, d = 2) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const day = (d) => d.toLocaleDateString('pt-BR', { timeZone: 'America/Campo_Grande' });
-// valor primeiro e o nome cortado pra caber na linha do cartao
-const who = (r, v) => `${v} ${r.client.split(' · ').pop()}`.slice(0, 18).trim();
+const nome = (r) => escapeHtml(String(r.client || 'sem nome').split(' · ').pop().slice(0, 40));
+const usdt = (v) => `${Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USDT`;
+const val = (v) => `${v < 0 ? '-' : '+'} ${fmtMoney(Math.abs(v))}`;
 
 function dailyReport(t, automatic = false) {
-  if (!t.count && !t.pixCount) {
-    return `📒 <b>Resumo de ${escapeHtml(day(t.day))}</b>\nNenhum câmbio registrado hoje.`;
-  }
-  const ganho = t.profitUsdt >= 0;
-  const list = [
-    ['Cambios', `${t.count}${t.pending ? ` (${t.pending} sem entrega)` : ''}`],
-    ['Recebeu', `Bs ${br(t.bob)}${t.brl ? ` + R$ ${br(t.brl)}` : ''}`],
+  if (!t.count && !t.pixCount) return `📒 <b>Resumo de ${escapeHtml(day(t.day))}</b>\nNenhum câmbio registrado hoje.`;
+  const x = [
+    `${automatic ? '🌙 <b>Fechamento' : '📒 <b>Hoje até agora'}</b> · ${escapeHtml(day(t.day))}`,
+    `${t.profitBrl < 0 ? '📉 Prejuízo' : '📈 Lucro'} <b>${fmtMoney(Math.abs(t.profitBrl))}</b> (${usdt(t.profitUsdt)})`,
+    '',
+    `💱 ${t.count} ${t.count === 1 ? 'câmbio' : 'câmbios'} · recebeu ${fmtMoney(t.bob, 'BOB')}${t.brl ? ` e ${fmtMoney(t.brl)}` : ''}`,
+    `💸 ${t.pixCount} Pix · ${fmtMoney(t.pixTotal)}`,
   ];
-  list.push(['Pix bot', `${t.pixCount} · R$ ${br(t.pixTotal)}`]);
-  const val = (r) => `${r.profit_brl < 0 ? '-' : '+'}R$ ${br(Math.abs(r.profit_brl))}`;
-  if (t.best) list.push(['Melhor', who(t.best, val(t.best))]);
-  if (t.worst && t.worst !== t.best) list.push(['Pior', who(t.worst, val(t.worst))]);
-  if (t.losses) list.push(['Prejuizo', `${t.losses} cambio(s)`]);
-
-  const art = card(
-    ['$$$  LUCRO DO DIA  $$$', day(t.day)],
-    [`${ganho ? '+' : '-'} R$ ${br(Math.abs(t.profitBrl))}`, `${br(t.profitUsdt)} USDT`],
-    list
-  );
-  const title = automatic ? '🌙 <b>Fechamento do dia</b>' : '📒 <b>Lucro de hoje até agora</b>';
-  const extra = t.pending ? '<i>Câmbios sem valor entregue não entram no lucro.</i>' : '';
-  return wrapPre(title, art, extra);
+  if (t.best) x.push(`🔝 Melhor: ${nome(t.best)} ${val(t.best.profit_brl)}`);
+  if (t.losses) x.push(`⚠️ <b>${t.losses} com prejuízo</b>, o pior: ${nome(t.worst)} ${val(t.worst.profit_brl)}`);
+  if (t.pending) x.push(`⚠️ ${t.pending} sem valor entregue, fora do lucro`);
+  return x.join('\n');
 }
 
-module.exports = { dailyReport };
+// legenda da imagem: so o lucro e o que precisa de atencao
+const dailyLegenda = (t, automatic) => dailyReport(t, automatic).split('\n').filter((l, i) => i < 2 || l.startsWith('⚠️')).join('\n');
+
+module.exports = { dailyReport, dailyLegenda };

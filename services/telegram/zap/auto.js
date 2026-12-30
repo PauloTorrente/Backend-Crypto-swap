@@ -1,6 +1,5 @@
 // pix automatico do whatsapp: ate 200 usdt com lucro bom, ou cliente com credito, sai sem authenticator (ver zap/faixa)
 const bot = require('../bot');
-const fmt = require('../format');
 const pix = require('../pix');
 const { sendOrder } = require('../pix/send');
 const contatos = require('../../zap/contatos');
@@ -11,8 +10,10 @@ const NOME = 'WhatsApp automático';
 async function tentar(p) {
   const valor = Number(p.brl);
   if (!(p.destino && p.destino.chave) || p.recebe !== 'BOB' || p.status !== 'RECEBIDO' || p.pix_order_id) return false;
-  if (!(valor > 0 && valor <= pix.maxValue()) || (await faixa.de(p)) !== 'auto') return false;
-  if ((await pix.sentToday()) + valor > pix.DAILY_LIMIT) return false;
+  if (!(valor > 0) || (await faixa.de(p)) !== 'auto') return false;
+  // sem o motivo no cartao ninguem entendia porque nao saiu sozinho
+  const barra = valor > pix.maxValue() ? `acima do ${pix.maxLabel()}` : (await pix.sentToday()) + valor > pix.DAILY_LIMIT ? 'passa do limite de Pix do dia' : null;
+  if (barra) { await p.update({ motivo: `Pix automático não saiu: ${barra}` }); return false; }
   const lista = (k) => (process.env[k] || '').split(',').map((s) => s.trim()).filter(Boolean);
   // chat do cartao: o fixo, senao o primeiro adm, senao o primeiro aprovado no bot
   const sub = await bot.Subscriber.findOne({ where: { aprovado: true }, order: [['createdAt', 'ASC']] }).catch(() => null);
@@ -28,18 +29,19 @@ async function tentar(p) {
   // trava: se alguem ja abriu o pix na mao, desiste
   const [n] = await contatos.Pedido.update({ pix_order_id: order.id }, { where: { id: p.id, status: 'RECEBIDO', pix_order_id: null } });
   if (!n) { await order.update({ status: 'CANCELED', error: 'aberto na mão antes' }); return false; }
-  const res = await bot.sendTo(chatId, `🤖 <b>Pix automático</b> · WhatsApp #${p.id} (${p.destino.credito ? 'crédito pré-pago' : `até ${faixa.AUTO()} USDT`}, sem authenticator)\n` +
-    `${fmt.escapeHtml(fmt.money(valor))} para <code>${fmt.escapeHtml(p.destino.chave)}</code>`);
-  let cardId = null;
-  try { cardId = (await res.json()).result.message_id; } catch { /* sem cartao, o pix sai igual */ }
-  await sendOrder({ order, chatId, cardId, name: NOME, api: bot.api, broadcast: bot.broadcast });
+  const { cartao } = require('./cartao'); // tarde pra nao dar require circular
+  const mostra = (op) => cartao(p, op).catch((err) => console.error(`⚠️ Cartão #${p.id}:`, err.message));
+  mostra(); // sem esperar, o dinheiro sai antes; o cartao do pedido ja mostra tudo
+  await sendOrder({ order, chatId, cardId: null, name: NOME, api: bot.api, broadcast: bot.broadcast });
   // nao saiu com certeza (saldo, chave errada, limite): solta o pedido e a equipe recebe o cartao com o botao
   await order.reload();
   if (['FAILED', 'CANCELED'].includes(order.status)) {
-    await contatos.Pedido.update({ pix_order_id: null, motivo: `Pix automático não saiu: ${order.error || 'cancelado'}`.slice(0, 250) }, { where: { id: p.id, pix_order_id: order.id } });
+    await contatos.Pedido.update({ pix_order_id: null, motivo: `Pix automático não saiu: ${order.error ? pix.friendlyError({ message: order.error }) : 'cancelado'}`.slice(0, 250) }, { where: { id: p.id, pix_order_id: order.id } });
     await p.reload();
     return false;
   }
+  if (order.status === 'SENDING') await mostra({ alerta: 'A GOWD não respondeu: o Pix PODE ter saído. Confira o extrato antes de mandar de novo.' });
+  if (order.status === 'SENT' && order.bob_amount && !order.cambio_id) await bot.broadcast(`⚠️ <b>Câmbio do pedido #${p.id} NÃO registrado</b>: o Pix saiu, registre pela tela de câmbios.`);
   return true;
 }
 

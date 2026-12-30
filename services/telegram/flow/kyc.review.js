@@ -30,22 +30,12 @@ async function kycReview(ctx, s) {
       s.data.dupes = [];
     }
   }
-  const art = fmt.card(
-    ['=== CADASTRO KYC ==='],
-    null,
-    [
-      ['Nome', f.nome],
-      ['Doc', f.tipo],
-      ['Numero', f.numero],
-      ['Nasc.', f.nascimento],
-      ['Endereco', f.endereco],
-      ['Telefone', f.telefone],
-      ['Origem', f.plataforma],
-      ...(f.obs ? [['Obs', f.obs]] : []),
-      ['Fotos', s.data.back ? 'frente + verso' : 'so frente'],
-    ],
-    ['confira antes de salvar']
-  );
+  const linha = (rotulo, v) => `${rotulo}: ${v ? `<b>${esc(v)}</b>` : '⚠️ vazio'}`;
+  const dados = [
+    linha('Nome', f.nome), linha(f.tipo || 'Documento', f.numero), linha('Nascimento', f.nascimento), linha('Endereço', f.endereco),
+    linha('Telefone', f.telefone), linha('Origem', f.plataforma), ...(f.obs ? [linha('Obs', f.obs)] : []),
+    `Fotos: ${s.data.back ? 'frente e verso' : 'só frente'}`,
+  ];
   const extra = [];
   if (s.data.ia.corrections && s.data.ia.corrections.length) {
     extra.push('🤖 <b>A IA corrigiu o OCR:</b>\n' + s.data.ia.corrections.map((c) => `• ${esc(c)}`).join('\n'));
@@ -57,11 +47,12 @@ async function kycReview(ctx, s) {
     );
   }
   extra.push(
-    '✏️ Para corrigir, manda uma linha por campo:\n<code>nome: João Silva</code>\n<code>telefone: +591 70000000</code>\n' +
-      '<i>Campos: nome, tipo, numero, nascimento, endereco, telefone, origem (WHATSAPP, BYBIT, BINANCE, SITE), obs</i>\n' +
-      'Ou escreve tudo do seu jeito que a IA organiza.'
+    '✏️ Algo errado? Escreve do seu jeito, que a IA corrige.\n' + fmt.recolhido('Ou campo por campo', [
+      '<code>nome: João Silva</code>', '<code>telefone: +591 70000000</code>',
+      'Campos: nome, tipo, numero, nascimento, endereco, telefone, origem (WHATSAPP, BYBIT, BINANCE, SITE), obs',
+    ])
   );
-  return ask(ctx, fmt.wrapPre('🪪 <b>Confere?</b>', art, extra.join('\n\n')), [
+  return ask(ctx, `🪪 <b>Confere?</b>\n${dados.join('\n')}\n\n${extra.join('\n\n')}`, [
     [btn(s, '✅ Salvar no KYC', 'save')],
     cancelRow(s),
   ]);
@@ -81,15 +72,15 @@ const LINE = /^\s*([a-zà-ú.]+)\s*[:=]\s*(.*)$/i;
 
 // nenhuma linha no formato campo: valor = texto livre, manda pra ia
 async function kycFreeEdit(ctx, s, text) {
-  await ctx.sendTo(ctx.chatId, '🤖 Organizando o que você escreveu...');
+  await ask(ctx, '🤖 Organizando o que você escreveu...');
   const { fields, by } = await readFreeText(text);
   if (!Object.keys(fields).length) {
-    return ctx.sendTo(ctx.chatId, '❌ Não entendi. Manda <code>nome: João Silva</code>, uma linha por campo.');
+    return ask(ctx, '❌ Não entendi. Manda <code>nome: João Silva</code>, uma linha por campo.');
   }
   if (fields.tipo && !DOC_TYPES.includes(fields.tipo)) delete fields.tipo;
   if (fields.plataforma && !PLATAFORMAS.includes(fields.plataforma)) delete fields.plataforma;
   merge(s.data.f, fields);
-  if (by === 'chute') await ctx.sendTo(ctx.chatId, '<i>Sem IA no servidor, preenchi no chute. Confere bem.</i>');
+  if (by === 'chute') await ask(ctx, '<i>Sem IA no servidor, preenchi no chute. Confere bem.</i>');
   return kycReview(ctx, s);
 }
 
@@ -117,7 +108,7 @@ async function kycEdit(ctx, s, text) {
     s.data.f[field] = value;
     changed += 1;
   }
-  if (errors.length) await ctx.sendTo(ctx.chatId, '❌ ' + errors.map(esc).join('\n❌ '));
+  if (errors.length) await ask(ctx, '❌ ' + errors.map(esc).join('\n❌ '));
   if (changed) return kycReview(ctx, s);
 }
 

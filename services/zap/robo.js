@@ -77,10 +77,10 @@ async function registrar(id, { transacao, autorizacao, beneficiario, png }) {
   const p = await Pedido.findByPk(Number(id));
   if (!p || p.status !== 'PAGANDO') return false;
   const foto = png ? Buffer.from(png, 'base64') : null;
-  const extra = esc(`Trx ${transacao || '?'} · Aut ${autorizacao || '?'}${beneficiario ? ` · ${beneficiario}` : ''}`);
-  if (foto) await bot.broadcastPhoto(foto, `🤖 <b>Robô pagou Bs ${Number(p.bob).toFixed(2)}</b> · ${tag(p)}\n${extra}`, `baneco-${p.id}.png`);
-  else await bot.broadcast(`🤖 <b>Robô pagou Bs ${Number(p.bob).toFixed(2)}</b> · ${tag(p)}\n${extra}`);
-  await require('../telegram/zap').enviado({ name: `Robô Baneco (${transacao || 'sem trx'})` }, p);
+  const extra = `Trx ${transacao || '?'} · Aut ${autorizacao || '?'}${beneficiario ? ` · ${beneficiario}` : ''}`;
+  if (!foto) await bot.broadcast(`🤖 <b>Robô pagou Bs ${Number(p.bob).toFixed(2)}</b> · ${tag(p)}\n${esc(extra)}`);
+  const fotos = foto ? [{ png: foto, nome: `baneco-${p.id}.png` }] : [];
+  await require('../telegram/zap').enviado({ name: `Robô Baneco (${transacao || 'sem trx'})`, fotos, extra: foto && extra }, p);
   return true;
 }
 
@@ -91,8 +91,7 @@ async function falhou(id, { motivo, incerto }) {
   const m = String(motivo || 'erro').slice(0, 200);
   if (incerto) {
     await p.update({ motivo: `robô: ${m}` });
-    await bot.broadcast(`🚨 <b>Robô não sabe se pagou</b> · ${tag(p)} · Bs ${Number(p.bob).toFixed(2)}\n${esc(m)}\nConfira os movimentos da DON JUAN no app. Se saiu, toque em "Já enviei os bolivianos".`);
-    return require('../telegram/zap').cartao(p);
+    return require('../telegram/zap').cartao(p, { alerta: 'O robô não sabe se pagou. Confira os movimentos da DON JUAN no app. Se saiu, toque em "Já enviei os bolivianos".' });
   }
   await pedidos.mover(p, 'PAGANDO', 'RECEBIDO', { motivo: `robô não pagou: ${m}`, destino: { ...p.destino, robo_falhou: true } });
   return require('../telegram/zap').cartao(p);
@@ -104,14 +103,16 @@ async function alerta(texto) {
   const t = String(texto || '').slice(0, 300);
   if (Date.now() - (ultimo.get(t) || 0) < 10 * 60000) return false;
   ultimo.set(t, Date.now());
-  await bot.broadcast(`🤖 <b>Robô do Banco Económico</b>\n${esc(t)}`);
+  // repetiu: troca o aviso velho pelo novo, em vez de empilhar
+  const hora = new Date().toLocaleTimeString('pt-BR', { timeZone: 'America/La_Paz', hour: '2-digit', minute: '2-digit' });
+  await require('../telegram/vivo').mostrar(`robo:${t}`, `🤖 <b>Robô do Banco Económico</b>\n${esc(t)}\n<i>${hora} (Bolívia)</i>`, undefined, { novo: true });
   return true;
 }
 
 // botao do telegram (ja passou pelo authenticator): libera acima de 200 usdt ou tenta de novo depois de falhar
 async function liberar(p, por) {
-  await p.update({ destino: { ...p.destino, robo_ok: true, robo_falhou: false }, motivo: null });
-  return bot.broadcast(`🤖 ${tag(p)} liberado para o robô por ${por} (Bs ${Number(p.bob).toFixed(2)}).`);
+  await p.update({ destino: { ...p.destino, robo_ok: true, robo_falhou: false }, motivo: null, por });
+  return require('../telegram/zap').cartao(p); // o mesmo cartao passa pra "na fila do robô"
 }
 
 module.exports = { vaiPagar, preparar, vigiar, serve, proximo, pegar, pago, falhou, alerta, liberar };

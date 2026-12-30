@@ -33,9 +33,10 @@ async function mensagem(m, perfil) {
   }
   const { c, novo } = await contatos.achar({ telefone: m.from, user_id: m.from_user_id, perfil });
   if (novo) await avisos().numeroNovo(c);
+  if (['reaction', 'system', 'unsupported'].includes(m.type)) return; // curtida nao e pergunta
   const botao = m.interactive && m.interactive.button_reply && m.interactive.button_reply.id;
   try {
-    await conversa.receber(c, { botao, texto: m.text && m.text.body, foto: m.image && m.image.id });
+    await conversa.receber(c, { botao, texto: m.text && m.text.body, foto: m.image && m.image.id, arquivo: m.type === 'document', outro: !['text', 'image', 'interactive', undefined].includes(m.type) });
   } catch (err) {
     console.error('⚠️ WhatsApp conversa:', err.message);
     await avisos().erro(c, err.message);
@@ -43,11 +44,15 @@ async function mensagem(m, perfil) {
   }
 }
 
-// alguem da equipe respondeu pelo celular: o bot fica quieto 2h
+// alguem da equipe respondeu pelo celular: o bot fica quieto 30 min, cada resposta renova
 async function eco(m) {
-  if (repetida(m.id)) return;
-  const r = await contatos.achar({ telefone: m.to, user_id: m.to_user_id });
-  if (r) await contatos.pausar(r.c);
+  if (repetida(m.id) || !zap.liberado(m.to)) return; // com quem o bot nao fala nao precisa pausar
+  const passou = (Date.now() / 1000 - (Number(m.timestamp) || Date.now() / 1000)) / 3600; // aviso atrasado conta da hora da resposta
+  const r = passou < 0.5 && (await contatos.achar({ telefone: m.to, user_id: m.to_user_id }));
+  if (!r) return;
+  const atrasado = passou > 1 / 30; // mais de 2 min: ja pode ter pausa mais nova, entao nunca encurta
+  const resta = atrasado && r.c.pausa_ate ? (new Date(r.c.pausa_ate) - Date.now()) / 3600000 : 0;
+  await contatos.pausar(r.c, Math.max(resta, 0.5 - Math.max(0, passou)));
 }
 
 // contato salvo ou editado na nossa agenda
@@ -55,7 +60,7 @@ async function agenda(x) {
   const k = x.contact || {};
   if (x.type !== 'contact' || x.action !== 'add' || !k.full_name) return;
   const r = await contatos.daAgenda({ telefone: k.phone_number, user_id: k.user_id, nome: k.full_name });
-  if (r) await avisos().duvida(r.c, r.duvida);
+  if (r && zap.liberado(k.phone_number)) await avisos().duvida(r.c, r.duvida);
 }
 
 function receberWebhook(body) {

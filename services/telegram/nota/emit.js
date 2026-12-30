@@ -32,8 +32,11 @@ async function emitNota(ctx, d) {
     await nota.update({ status: 'erro', erro: err.message });
     return ctx.sendTo(ctx.chatId, `❌ <b>Nota recusada</b> (DPS ${nota.numero_dps}):\n${esc(err.message)}`);
   }
-  await ctx.sendTo(ctx.chatId, `⏳ Nota enviada (DPS ${nota.numero_dps}), esperando autorização...`);
-  return waitNota(ctx, nota);
+  const res = await ctx.sendTo(ctx.chatId, `⏳ Nota de <b>${esc(fmt.money(nota.valor))}</b> para ${esc(nota.tomador_nome)} enviada, esperando autorização...`);
+  const r = await waitNota(ctx, nota);
+  const j = await res.json().catch(() => null); // chegou o resultado: o "esperando" sai
+  if (j && j.result) await ctx.api('deleteMessage', { chat_id: ctx.chatId, message_id: j.result.message_id }).catch((err) => console.error('⚠️ Nota:', err.message));
+  return r;
 }
 
 // consulta ate sair autorizada ou com erro
@@ -53,21 +56,24 @@ async function finish(ctx, nota, r) {
     await nota.update({ status: 'autorizado', numero: r.numero, codigo_verificacao: r.codigo_verificacao, url_danfse: r.url_danfse, url: r.url, erro: null });
     const caption = `🧾 <b>NFS-e ${esc(r.numero || '')}</b> · ${esc(fmt.money(nota.valor))}\n${esc(nota.tomador_nome)}` +
       (nota.ambiente !== 'producao' ? '\n<i>(homologação, sem valor fiscal)</i>' : '');
-    if (r.url_danfse) {
-      await ctx.api('sendDocument', { chat_id: ctx.chatId, document: r.url_danfse, caption, parse_mode: 'HTML' });
+    const link = r.url ? `\n<a href="${esc(r.url)}">Ver no portal nacional</a>` : '';
+    const teclado = { inline_keyboard: [[{ text: '❌ Cancelar esta nota', callback_data: `nfx:${nota.id}` }]] };
+    if (r.url_danfse) { // pdf, link e botao numa mensagem so
+      const doc = await ctx.api('sendDocument', { chat_id: ctx.chatId, document: r.url_danfse, caption: `✅ ${caption}${link}`, parse_mode: 'HTML', reply_markup: teclado });
+      if (doc.ok) return doc;
     }
     return ctx.api('sendMessage', {
       chat_id: ctx.chatId,
       parse_mode: 'HTML',
-      text: `✅ Nota <b>${esc(r.numero || '')}</b> autorizada.` + (r.url ? `\n<a href="${esc(r.url)}">Ver no portal nacional</a>` : ''),
+      text: `✅ ${caption}${link}`,
       disable_web_page_preview: true,
-      reply_markup: { inline_keyboard: [[{ text: '❌ Cancelar esta nota', callback_data: `nfx:${nota.id}` }]] },
+      reply_markup: teclado,
     });
   }
   if (r.status === 'cancelado') return nota.update({ status: 'cancelado' });
   const erro = focus.errorText(r);
   await nota.update({ status: 'erro', erro });
-  return ctx.sendTo(ctx.chatId, `❌ <b>Nota não autorizada</b> (DPS ${nota.numero_dps}):\n${esc(erro)}`);
+  return ctx.sendTo(ctx.chatId, `❌ <b>Nota não autorizada</b> · ${esc(nota.tomador_nome)} (DPS ${nota.numero_dps}):\n${esc(erro)}`);
 }
 
 async function cancelNota(ctx, nota, motivo) {

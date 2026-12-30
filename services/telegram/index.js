@@ -1,5 +1,6 @@
 // bot do telegram: recebe as mensagens do webhook e manda pro lugar certo
 const bot = require('./bot');
+const fmt = require('./format');
 const pix = require('./pix');
 const flow = require('./flow');
 const commands = require('./commands');
@@ -44,9 +45,11 @@ async function handleCallback(cb) {
 }
 
 // se mandar comando no meio de uma conversa ou esperando codigo, cancela
-async function cancelRunning(chatId, text, reply) {
+async function cancelRunning(ctx, text, reply) {
+  const { chatId } = ctx;
   const hadFlow = flow.active(chatId);
   flow.end(chatId);
+  flow.limpar(ctx);
   const hadCode = await pix.cancelPendingCode(chatId, api);
   if (text.startsWith('/cancelar')) {
     await reply(hadCode ? '🚫 Pix cancelado.' : hadFlow ? '🚫 Cancelado.' : 'Nada para cancelar.');
@@ -69,7 +72,7 @@ async function handleUpdate(update) {
   const reply = (t) => sendTo(chatId, t);
   await ensureSubscribers();
   const sub = await Subscriber.findByPk(chatId);
-  const ctx = { chatId, name, api, sendTo, download: downloadFile };
+  const ctx = { chatId, name, api, sendTo, download: downloadFile, comandoId: text.startsWith('/') ? msg.message_id : null };
   const username = msg.from && msg.from.username ? msg.from.username : null;
 
   if (text.startsWith('/start')) return handleStart({ chatId, name, username, text, messageId: msg.message_id, sub, reply });
@@ -82,7 +85,7 @@ async function handleUpdate(update) {
   }
 
   if (text.startsWith('/')) {
-    if (await cancelRunning(chatId, text, reply)) return;
+    if (await cancelRunning(ctx, text, reply)) return;
   } else if (pix.awaitingCode(chatId)) {
     return pix.handleCode({ chatId, text, messageId: msg.message_id, api, broadcast });
   } else if (await flow.handleMessage(ctx, msg, text)) {
@@ -117,7 +120,8 @@ async function handleUpdate(update) {
   const cmd = commands[text.split(/[\s@]/)[0].toLowerCase()];
   if (cmd) return cmd({ chatId, text, sub, reply });
   if (await taxa.conversao(ctx, text)) return; // "15 reais" ou "100 bob"
-  return reply('Comandos: /pix · /cobrar · /cobros · /credito · /premium · /quieto · /pagarbob · /extrato · /relatorio · /lancamento · /kyc · /nota · /notas · /comprovante · /hoje · /noturno · /usuarios · /taxa · /anuncios · /cambio · /lucro · /saldo · /cancelar · /status · /stop');
+  return reply('<b>O que você precisa?</b>\n💸 /pix · /pagarbob · /cobrar\n💱 /taxa · /lucro · /cambio\n🏦 /saldo · /extrato · /hoje · /relatorio\n' +
+    fmt.recolhido('Outros comandos', ['/cobros · /anuncios · /credito · /premium · /quieto', '/kyc · /nota · /notas · /comprovante · /lancamento', '/noturno · /usuarios · /cancelar · /status · /stop']));
 }
 
 module.exports = {

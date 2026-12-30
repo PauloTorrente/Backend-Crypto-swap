@@ -64,8 +64,10 @@ async function perguntar(texto) {
 }
 
 async function fecharPerguntas(texto) {
-  for (const p of perguntas) await api('editMessageText', { ...p, text: texto, parse_mode: 'HTML' }).catch(() => {});
+  const abertas = perguntas;
   perguntas = [];
+  for (const p of abertas) await api('editMessageText', { ...p, text: texto, parse_mode: 'HTML' }).catch(() => {});
+  return abertas.length;
 }
 
 // clique nos botoes nt:on / nt:off / nt:no
@@ -90,8 +92,10 @@ async function handleCallback(cb, nome) {
   }
   await mudar(on, nome);
   await answer(on ? 'Modo noturno ativado.' : 'Modo noturno desativado.');
-  await fecharPerguntas(`${status()}\n<i>${on ? 'Ativado' : 'Desativado'} por ${fmt.escapeHtml(nome)}.</i>`);
-  return broadcast(`${on ? '🌙' : '☀️'} <b>Modo noturno ${on ? 'ATIVADO' : 'DESATIVADO'}</b> por ${fmt.escapeHtml(nome)}.\n${status()}`);
+  const texto = `${status()}\n<i>${on ? 'Ativado' : 'Desativado'} por ${fmt.escapeHtml(nome)}.</i>`;
+  if (await fecharPerguntas(texto)) return null; // a pergunta de cada um ja virou a resposta
+  await api('deleteMessage', { chat_id: chatId, message_id: cb.message.message_id }).catch(() => {});
+  return broadcast(texto);
 }
 
 // /noturno mostra e deixa mudar, /noturno on|off muda direto
@@ -104,7 +108,7 @@ async function comando({ chatId, text, name, reply }) {
     if ((arg === 'on') === ligado) return reply(status());
     if ((arg === 'on') !== ehNoite()) return reply(foraDoHorario(arg === 'on'));
     await mudar(arg === 'on', name);
-    return broadcast(`${ligado ? '🌙' : '☀️'} <b>Modo noturno ${ligado ? 'ATIVADO' : 'DESATIVADO'}</b> por ${fmt.escapeHtml(name)}.\n${status()}`);
+    return broadcast(`${status()}\n<i>${ligado ? 'Ativado' : 'Desativado'} por ${fmt.escapeHtml(name)}.</i>`);
   }
   // so mostra o botao se der pra mudar agora
   if (ligado === ehNoite()) return reply(`${status()}\n${foraDoHorario(!ligado)}`);

@@ -1,6 +1,5 @@
 // /pagarbob: cliente mandou reais, a equipe manda o QR dele e o robo do celular paga os bolivianos
 const { begin, end, btn, cancelRow, ask, esc, nomeValido } = require('./flow/session');
-const { broadcast } = require('./bot');
 const { codigoCerto } = require('./flow/codigo');
 const direto = require('./pagarbob.direto');
 const { parseAmount } = require('./pix/parse');
@@ -51,7 +50,7 @@ async function valor(ctx, s, text) {
   }
   if (s.step !== 'bob' && s.step !== 'brl') return ask(ctx, 'Use os botões, ou /cancelar.');
   const v = lerValor(text);
-  if (!(v > 0)) return ask(ctx, '❌ Manda só o valor. Ex.: <code>1000</code> ou <code>1.250,50</code>', [cancelRow(s)]);
+  if (!(v > 0)) return ask(ctx, `❌ Não entendi. ${s.step === 'bob' ? 'Quantos <b>bolivianos</b> o robô vai mandar' : 'Quantos <b>reais</b> o cliente mandou'}? Ex.: <code>1.250,50</code>`, [cancelRow(s)]);
   if (s.step === 'bob') {
     s.data.bob = v;
     s.step = 'brl';
@@ -98,7 +97,7 @@ async function fila(ctx, s) {
     contato_id: r.c.id, recebe: 'BRL', bob: d.bob, brl: d.brl, taxa: d.taxa, status: 'RECEBIDO', por: ctx.name,
     destino: { foto: d.foto, robo_ok: true, telegram: true, cliente: d.nome },
   });
-  return broadcast(`🤖 <b>Pedido #${p.id} na fila do robô</b>: pagar <b>Bs ${n(d.bob)}</b> (R$ ${n(d.brl)}${d.vip ? ` · ⭐ ${esc(d.vip.nome)}` : ` · 👤 ${esc(d.nome)}`}), por ${esc(ctx.name)}.`);
+  return require('./zap').cartao(p); // um cartao so, que vai andando ate concluir
 }
 
 async function botao(ctx, s, action, arg) {

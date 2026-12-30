@@ -69,7 +69,7 @@ async function pixSetKey(ctx, s, fields) {
   s.data.fields = fields;
   s.data.check = keyCheck(s);
   if (fields.amount) {
-    await ctx.sendTo(ctx.chatId, `${s.data.check}\n💰 Valor do código: <b>${esc(fmt.money(fields.amount))}</b>`);
+    await ask(ctx, `${s.data.check}\n💰 Valor do código: <b>${esc(fmt.money(fields.amount))}</b>`);
     return pixAskBob(ctx, s);
   }
   s.step = 'amount';

@@ -2,11 +2,10 @@
 const { coletar } = require('./coleta');
 const { gerar, periodo } = require('./montar');
 const { gerarDre, titulo } = require('./dre');
-const { line, top, mid, bottom, wrapPre } = require('../telegram/format/base');
 const { sendDocument } = require('../telegram/bot');
+const painel = require('../telegram/painel');
 
 const num = (v) => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const par = (a, b) => line(`${a} ${'.'.repeat(Math.max(1, 26 - a.length - b.length))} ${b}`, 'left');
 
 const escolher = (ctx) => ctx.sendTo(ctx.chatId, '₮ <b>DRE em USDT</b>\nQual período?', {
   inline_keyboard: [[
@@ -16,18 +15,27 @@ const escolher = (ctx) => ctx.sendTo(ctx.chatId, '₮ <b>DRE em USDT</b>\nQual p
   ]],
 });
 
-function cartao(tipo, p, ops) {
-  const receita = ops.reduce((s, o) => s + o.usdtIn * o.cotacao, 0);
-  const custo = ops.reduce((s, o) => s - o.usdtOut * o.cotacao, 0);
-  const usdtIn = ops.reduce((s, o) => s + o.usdtIn, 0);
-  const usdtOut = ops.reduce((s, o) => s - o.usdtOut, 0);
-  return [
-    top(), line('₮  DRE EM USDT  ₮'), line(titulo(tipo, p)), mid(),
-    par('Operações', String(ops.length)),
-    par('USDT recebido', num(usdtIn)), par('USDT entregue', num(usdtOut)), par('Saldo USDT', num(usdtIn - usdtOut)), mid(),
-    par('Receita R$', num(receita)), par('(-) Custo R$', num(custo)), par('(=) Lucro R$', num(receita - custo)),
-    par('Margem', receita ? `${num(((receita - custo) / receita) * 100)}%` : '-'), bottom(),
-  ].join('\n');
+function numeros(p, ops) {
+  const soma = (f) => ops.reduce((s, o) => s + f(o), 0);
+  return {
+    p, operacoes: ops.length, receita: soma((o) => o.usdtIn * o.cotacao), custo: soma((o) => -o.usdtOut * o.cotacao),
+    entrou: soma((o) => o.usdtIn), saiu: soma((o) => -o.usdtOut),
+  };
+}
+
+// curta = legenda da imagem, sem o que a imagem ja mostra
+function cartao(tipo, d, semPar, curta) {
+  const lucro = d.receita - d.custo;
+  const x = [
+    `₮ <b>DRE em USDT</b> · ${titulo(tipo, d.p)}`,
+    `${lucro < 0 ? '📉 Prejuízo' : '📈 Lucro'} <b>R$ ${num(Math.abs(lucro))}</b>${d.receita ? ` (${num((lucro / d.receita) * 100)}%)` : ''}`,
+  ];
+  if (!curta) {
+    x.push(`Receita R$ ${num(d.receita)}, custo R$ ${num(d.custo)}`, `USDT: recebeu ${num(d.entrou)}, entregou ${num(d.saiu)}, saldo ${num(d.entrou - d.saiu)}`,
+      `${d.operacoes} ${d.operacoes === 1 ? 'operação' : 'operações'}`);
+  }
+  if (semPar) x.push(`⚠️ ${semPar} sem par, fora da conta (veja no /relatorio)`);
+  return x.join('\n');
 }
 
 async function enviar(ctx, tipo) {
@@ -38,9 +46,11 @@ async function enviar(ctx, tipo) {
     const g = await gerar(tipo, { xlsx: false });
     const cambios = g.vazio ? [] : g.result.cambios;
     const { arquivo, ops } = await gerarDre(tipo, p, cambios);
-    await ctx.sendTo(ctx.chatId, wrapPre('₮ <b>DRE em USDT</b>', cartao(tipo, p, ops), `${g.vazio ? 0 : g.result.pendientes.length} lançamentos sem par ficam fora (veja no /relatorio).`));
     const nome = `DRE ${p.desde === p.hasta ? p.desde : `${p.desde} a ${p.hasta}`} intermediacao USDT.xlsx`;
-    await sendDocument(ctx.chatId, arquivo, nome, '📎 DRE · Por dia · Operações em BRL');
+    const d = numeros(p, ops);
+    const semPar = g.vazio ? 0 : g.result.pendientes.length;
+    await painel.mandar(ctx.chatId, (telas) => telas.dre(d), { texto: cartao(tipo, d, semPar), legenda: cartao(tipo, d, semPar, true), nome: 'dre.png' });
+    await sendDocument(ctx.chatId, arquivo, nome);
   } catch (err) {
     console.error('⚠️ DRE em USDT:', err);
     return ctx.sendTo(ctx.chatId, `❌ Não consegui montar o DRE.\n<i>${String(err.message).slice(0, 200)}</i>`);
@@ -48,4 +58,4 @@ async function enviar(ctx, tipo) {
   return null;
 }
 
-module.exports = { escolher, enviar, cartao };
+module.exports = { escolher, enviar, cartao, numeros };

@@ -5,6 +5,7 @@ const exchange = require('../../api/exchange/exchange.service');
 const cambios = require('../../api/cambios/cambios.service');
 const { Subscriber } = require('./bot');
 const daily = require('./daily');
+const painel = require('./painel');
 const saldo = require('./saldo');
 const taxa = require('./taxa/estado');
 
@@ -42,7 +43,7 @@ async function lucro({ text, reply }) {
 }
 
 // /cambio [margem] [valor], numero menor que 1 e a margem
-async function cambio({ text, reply }) {
+async function cambio({ chatId, text, reply }) {
   try {
     let margin = null;
     let amount = NaN;
@@ -56,7 +57,10 @@ async function cambio({ text, reply }) {
     const pairs = margin === null
       ? { ...base, ...(uso && { BOB_BRL: uso.BOB_BRL, BRL_BOB: uso.BRL_BOB, manual: true }) }
       : { ...base, margin, BOB_BRL: base.bob_per_brl + margin, BRL_BOB: base.bob_per_brl - margin };
-    return reply(fmt.cambio(pairs, usdt, amount, base.margin));
+    const texto = fmt.cambio(pairs, usdt, amount, base.margin);
+    if (margin !== null || amount > 0) return reply(texto); // simulacao fica so em texto
+    // a legenda vai junto quando encaminha pro cliente: sem mercado nem margem
+    return await painel.mandar(chatId, (telas) => telas.cambio(pairs), { texto, legenda: texto.split('\n<blockquote')[0], nome: 'cambio.png' });
   } catch (err) {
     console.error('⚠️ /cambio:', err.message);
     return reply(SEM_COTACAO);
@@ -75,9 +79,11 @@ async function stop({ sub, reply }) {
 }
 
 // /hoje mostra o lucro do dia ate agora
-async function hoje({ reply }) {
+async function hoje({ chatId, reply }) {
   try {
-    return reply(fmt.dailyReport(await daily.dayTotals()));
+    const t = await daily.dayTotals();
+    const texto = fmt.dailyReport(t);
+    return t.count ? await painel.mandar(chatId, (telas) => telas.dia(t), { texto, legenda: fmt.dailyLegenda(t), nome: 'hoje.png' }) : reply(texto);
   } catch (err) {
     console.error('/hoje:', err.message);
     return reply('❌ Não consegui somar os câmbios de hoje.');

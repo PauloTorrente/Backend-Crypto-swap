@@ -9,7 +9,8 @@ const { Contato, ensure, rotulo } = require('../../zap/contatos');
 
 const EXCH = { BNB: 'Binance', BNBPF: 'Binance', BYBIT: 'Bybit' };
 const nomeEx = (o) => EXCH[o.sheet] || o.sheet || 'P2P';
-const when = (d) => new Date(d).toLocaleString('pt-BR', { timeZone: 'America/Campo_Grande', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+// hora da bolivia, igual aparece na exchange
+const when = (d) => new Date(d).toLocaleString('pt-BR', { timeZone: 'UTC', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 const qtd = (v) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 
 // baixa o xlsx (o downloadFile do bot so aceita imagem/pdf)

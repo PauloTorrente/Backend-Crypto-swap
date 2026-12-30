@@ -33,7 +33,7 @@ async function pixText(ctx, s, text) {
           const d = await dinamico.consultar(r.q.url);
           if (d.erro) return ask(ctx, `❌ ${esc(d.erro)} Manda outro:`, [cancelRow(s)]);
           if (d.amount) Object.assign(r.fields, { amount: d.amount, receiver_name: d.name || r.fields.receiver_name });
-          else if (!r.fields.amount) await ctx.sendTo(ctx.chatId, '⚠️ Não consegui ler o valor dessa cobrança no banco. Confira o valor antes de digitar.');
+          else if (!r.fields.amount) await ask(ctx, '⚠️ Não consegui ler o valor dessa cobrança no banco. Confira o valor antes de digitar.');
         }
         r.fields.fixo = Boolean(r.fields.amount); // valor do codigo nao da pra trocar
         return pixSetKey(ctx, s, r.fields);
@@ -57,13 +57,13 @@ async function pixText(ctx, s, text) {
     }
     case 'amount': {
       const v = pix.parseAmount(text);
-      if (!(v > 0)) return ask(ctx, '❌ Valor inválido. Ex.: <code>1.500,00</code>', [cancelRow(s)]);
+      if (!(v > 0)) return ask(ctx, '❌ Não entendi. Qual o valor do Pix em <b>reais</b>? Ex.: <code>1.500,00</code>', [cancelRow(s)]);
       s.data.fields.amount = v;
       return pixAskBob(ctx, s);
     }
     case 'bob': {
       const v = pix.parseAmount(text.replace(/^(bs|bob)\s*/i, '').replace(/\s*(bs|bob)$/i, ''));
-      if (!(v > 0)) return ask(ctx, '❌ Valor inválido. Ex.: <code>2.100</code>', [cancelRow(s)]);
+      if (!(v > 0)) return ask(ctx, '❌ Não entendi. Quantos <b>bolivianos</b> o cliente mandou? Ex.: <code>2.100</code>', [cancelRow(s)]);
       s.data.bob = v;
       return pixConfirm(ctx, s);
     }

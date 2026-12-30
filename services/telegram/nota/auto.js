@@ -38,7 +38,6 @@ async function autoNota({ order, chatId, name, api }) {
   d.texto = nfse.descricao({ nome: d.nome, valorTxt: fmt.money(valor), bobTxt: d.bob ? `Bs ${d.bob}` : '', dataTxt: when(d.at), pixTxt: fmt.money(d.amount) });
   const sendTo = (c, text) => api('sendMessage', { chat_id: c, text, parse_mode: 'HTML', disable_web_page_preview: true });
   const ctx = { chatId, name: `${name} (auto)`, api, sendTo };
-  await sendTo(chatId, `🧾 <b>Nota automática</b> (Pix acima de ${fmt.escapeHtml(fmt.money(MIN()))}): ${fmt.escapeHtml(fmt.money(valor))} para ${fmt.escapeHtml(d.nome)}`);
   // nao segura o pix esperando a prefeitura
   emitNota(ctx, d).catch((err) => sendTo(chatId, `❌ Nota automática falhou: ${fmt.escapeHtml(err.message)}`).catch(() => {}));
   return true;

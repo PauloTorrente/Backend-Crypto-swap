@@ -13,10 +13,11 @@ const tratar = (c, s) => s.trato || String(c.kyc_nome || c.perfil || '').trim().
 
 async function ola(c, s) {
   const l = t.de(c).cred;
-  guardar(c, { passo: 'cred_pix' });
+  const jaAvisou = atual(c).passo === 'cred_fim';
+  guardar(c, { passo: s.resta > 0 ? 'cred_pix' : 'cred_fim' });
   if (s.resta <= 0) {
     await zap.texto(c, l.agotado);
-    return avisos().chamou(c, 'o crédito pré-pago acabou: renove com /credito');
+    return jaAvisou ? null : avisos().chamou(c, 'o crédito pré-pago acabou: renove com /credito');
   }
   return zap.texto(c, l.ola(tratar(c, s), credito.reais(s.resta)));
 }
@@ -52,10 +53,7 @@ async function pagar(c, d, valor) {
   return pedidos.definirDestino(p, d);
 }
 
-// undefined = cliente sem credito, segue o fluxo normal
-async function receber(c, m, texto) {
-  const s = await credito.saldoDe(c);
-  if (!s) return undefined;
+async function atender(c, m, texto, s) {
   const ses = atual(c);
   const l = t.de(c);
   if (m.botao === 'cred_no') { limpar(c); return zap.texto(c, l.cred.cancelado); }
@@ -72,6 +70,12 @@ async function receber(c, m, texto) {
   if (lido.valor) return pedirOk(c, s, d, Number(lido.valor));
   guardar(c, { passo: 'cred_valor', destino: d });
   return zap.texto(c, l.cred.cuanto);
+}
+
+// undefined = cliente sem credito, segue o fluxo normal; com credito nunca cai no menu comum
+async function receber(c, m, texto) {
+  const s = await credito.saldoDe(c);
+  return s ? (await atender(c, m, texto, s)) ?? null : undefined;
 }
 
 module.exports = { receber };

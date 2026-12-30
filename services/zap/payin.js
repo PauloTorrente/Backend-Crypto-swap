@@ -24,13 +24,14 @@ async function fechado(ref, valor) {
   return lista.find((x) => (ref ? x.id === ref : Math.abs(Number(x.brl) - valor) < 0.005)) || null;
 }
 
+// true = era de um pedido, 'repetido' = a gowd ja tinha avisado
 // so marca se tiver certeza: o txid DJZAP<id> no pix, ou um unico pedido com esse valor
 async function doPix(p) {
   if (!p || p.status !== 'PAID') return null;
   const valor = Math.round(Math.abs(Number((p.amount || {}).value)) * 100) / 100;
   if (!(valor > 0)) return null;
   await ensure();
-  if (!(await primeiraVez(p))) return null;
+  if (!(await primeiraVez(p))) return 'repetido';
   const desde = new Date(Date.now() - JANELA_MS());
   const lista = await Pedido.findAll({ where: { recebe: 'BRL', status: 'PAGAR', [Op.or]: [{ pix_em: { [Op.gte]: desde } }, { createdAt: { [Op.gte]: desde } }] } }); // pix_em: quem ficou em revisao tem o prazo inteiro
   const tudo = JSON.stringify(p);
@@ -50,7 +51,7 @@ async function doPix(p) {
     if (mesmos.length > 1) await require('../telegram/bot').broadcast(`⚠️ Pix de R$ ${valor.toFixed(2)} caiu e ${mesmos.length} pedidos do WhatsApp esperam esse valor: marque o certo na mão.`);
     return null;
   }
-  return pedidos.recebido(alvo, 'Pix conferido pela GOWD');
+  return pedidos.recebido(alvo, 'Pix conferido pela GOWD', (p.payer || {}).name);
 }
 
 module.exports = { doPix };

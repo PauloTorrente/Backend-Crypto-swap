@@ -1,7 +1,8 @@
 // /relatorio: dia, semana (desde domingo) ou mes, com excel da conciliacao e cartao ascii; revisao a cada 10 min so no log
 const { coletar, iso, local, DIA_MS } = require('./coleta');
 const { gerar, periodo } = require('./montar');
-const { mensagem } = require('./arte');
+const { mensagem, legenda } = require('./arte');
+const painel = require('../telegram/painel');
 const { sendDocument } = require('../telegram/bot');
 
 const REVISAO_MS = Number(process.env.RELATORIO_REVISAO_MS || 600000);
@@ -31,10 +32,11 @@ async function handleCallback(ctx, cb) {
     const col = await coletar(p.desde);
     console.log(`📊 /relatorio ${tipo} por ${ctx.name}: coleta ${JSON.stringify(col)}`);
     const g = await gerar(tipo);
-    await ctx.sendTo(ctx.chatId, mensagem(g));
+    if (g.vazio) return await ctx.sendTo(ctx.chatId, mensagem(g));
+    await painel.mandar(ctx.chatId, (telas) => telas.relatorio(g), { texto: mensagem(g), legenda: legenda(g), nome: 'relatorio.png' });
     if (g.arquivo) {
       const nome = `Relatorio de lucro - ${NOME_ARQ[tipo]} ${p.desde === p.hasta ? p.desde : `${p.desde} a ${p.hasta}`}.xlsx`;
-      await sendDocument(ctx.chatId, g.arquivo, nome, '📎 Conciliação completa: Resumo, extratos, Cambios, Validación e Pendientes');
+      await sendDocument(ctx.chatId, g.arquivo, nome);
     }
   } catch (err) {
     console.error('⚠️ /relatorio:', err);

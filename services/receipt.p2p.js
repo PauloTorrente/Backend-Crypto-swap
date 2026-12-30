@@ -16,7 +16,7 @@ function fromP2POrder(o, client = {}) {
     total: o.amount,
     nickname: o.counterparty || null,
     client,
-    date: o.date,
+    date: new Date(new Date(o.date).getTime() + 4 * 3600000), // a planilha guarda a hora da bolivia como se fosse utc
   };
 }
 

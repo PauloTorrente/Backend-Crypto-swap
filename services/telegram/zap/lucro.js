@@ -25,12 +25,17 @@ async function previsto(p) {
   });
 }
 
+function deCambio(r, previsto = false) {
+  if (!Number.isFinite(r.profit_brl)) return '';
+  const nome = r.profit_brl < 0 ? '📉 Prejuízo' : '📈 Lucro';
+  return ` · ${nome}${previsto ? ' previsto' : ''} <b>${fmtMoney(Math.abs(r.profit_brl))}</b> (${(r.margin * 100).toFixed(2).replace('.', ',')}%)`;
+}
+
 async function calcular(p) {
   const real = p.status === 'CONCLUIDO' ? await registrado(p) : null;
   const r = real || (await previsto(p));
   if (!Number.isFinite(r.profit_brl)) return '';
-  const nome = r.profit_brl < 0 ? '📉 Prejuízo' : '📈 Lucro';
-  return `\n${nome}${p.status === 'CONCLUIDO' ? '' : ' previsto'}: <b>${fmtMoney(Math.abs(r.profit_brl))}</b> (${(r.margin * 100).toFixed(2).replace('.', ',')}%)`;
+  return deCambio(r, p.status !== 'CONCLUIDO');
 }
 
 // sem cotacao ou demorando, o cartao sai sem o lucro
@@ -42,4 +47,4 @@ async function linha(p, ms = 4000) {
   return Promise.race([conta, limite]).finally(() => clearTimeout(t));
 }
 
-module.exports = { linha };
+module.exports = { linha, deCambio };

@@ -1,18 +1,17 @@
 // botoes zp: dos pedidos do whatsapp: ligar ao kyc, aprovar, recebi, enviar
 const { Op } = require('sequelize');
-const fmt = require('../format');
-const { broadcast, broadcastPhoto } = require('../bot');
-const { comprovanteCambioValores, serveValores } = require('../../receipt.cambio');
 const pix = require('../pix');
-const cambios = require('../../../api/cambios/cambios.service');
 const { begin, end, ask, cancelRow, esc } = require('../flow/session');
 const { checkLimits } = require('../flow/pix.ask');
 const { pixConfirm } = require('../flow/pix.confirm');
 const { keyCheck, showCode } = require('../flow/pix.check');
 const contatos = require('../../zap/contatos');
 const pedidos = require('../../zap/pedidos');
+const resolver = require('../../zap/resolver');
 const avisos = require('./avisos');
+const { enviado } = require('./enviado');
 const { codigoCerto } = require('../flow/codigo');
+const { resumo } = require('../../zap/textos');
 
 // escreveu o codigo depois de clicar em ligar
 async function zapText(ctx, s, text) {
@@ -39,9 +38,9 @@ async function ligar(ctx, answer, [contatoId, kycId, codigo]) {
   if (!c || !k || k.id !== Number(kycId)) return answer('O cadastro mudou. Comece de novo.');
   await contatos.ligar(c, k, ctx.name);
   await answer('Ligado.');
-  await broadcast(`🔗 ${avisos.quem(c)}\nLigado ao KYC por ${esc(ctx.name)}.`);
+  await avisos.ligado(c, ctx.name);
   const p = await pedidos.aberto(c);
-  return p && p.status === 'REVISAO' ? avisos.cartao(p) : null; // agora da pra aprovar
+  return p && p.status !== 'DESTINO' ? avisos.cartao(p, { quieto: true }) : null; // agora da pra aprovar
 }
 
 // abre o cartao de confirmar do /pix ja preenchido (ainda pede o authenticator)
@@ -71,40 +70,26 @@ async function enviarPix(ctx, p) {
   });
   s.data.check = keyCheck(s);
   const o = await pixConfirm(ctx, s);
-  return pedidos.Pedido.update({ pix_order_id: o.id }, { where: { id: p.id } });
+  const [ligou] = await pedidos.Pedido.update({ pix_order_id: o.id }, { where: { id: p.id, status: 'RECEBIDO' } });
+  if (ligou) return null;
+  await pix.PixOrder.update({ status: 'CANCELED', error: 'pedido fechado antes' }, { where: { id: o.id, status: 'AWAITING' } }); // alguem resolveu na mao enquanto abria
+  return ctx.sendTo(ctx.chatId, `⛔ O pedido #${p.id} já foi fechado: este Pix foi cancelado.`);
 }
 
-// BRL -> BOB: os bolivianos saem na mao, o cambio e registrado aqui
-async function enviado(ctx, p) {
-  if (!(await pedidos.concluir(p, ctx.name))) return null;
-  if (p.destino && p.destino.direto) return null; // transferencia direta: sem cambio, sem lucro e sem cliente
-  const c = await pedidos.contatoDe(p);
-  const r = await cambios.create({
-    client: p.destino?.cliente || contatos.rotulo(c), currency_received: 'BRL', amount_received: Number(p.brl),
-    amount_delivered: Number(p.bob), note: `WhatsApp #${p.id} (${ctx.name})`,
-  }).catch((err) => console.error('⚠️ Câmbio do WhatsApp:', err.message));
-  if (!r) return broadcast(`⚠️ <b>Câmbio do pedido WhatsApp #${p.id} NÃO registrado</b>: registre pela tela de câmbios.`);
-  await broadcast(fmt.cambioFeito(r));
-  return comprovanteBob(p, r, c);
-}
+// kyc demorando: cobra com o nome do contato; o botao de ligar ao kyc continua no cartao
+const semKyc = (ctx, p) => pedidos.cobrar(p, 'REVISAO', `${ctx.name}, sem KYC`);
 
-// reais recebidos e bolivianos enviados: comprovante pra equipe e pro cliente
-async function comprovanteBob(p, r, c) {
-  let png = null;
-  try { png = serveValores(r) && comprovanteCambioValores(r, { name: p.destino?.cliente || c.kyc_nome || contatos.rotulo(c) }); } catch (err) { console.error('⚠️ Comprovante BRL->BOB:', err.message); }
-  if (png) await broadcastPhoto(png, `🧾 <b>Comprovante de câmbio</b> · WhatsApp #${p.id}`, `cambio-zap-${p.id}.png`).catch((err) => console.error('⚠️ Comprovante BRL->BOB:', err.message));
-  const foi = png && (await require('../../zap/comprovante').doPedido(p, png, 'cambioBob').catch(() => false));
-  if (!foi) await pedidos.dizer(p, (x, l, res) => require('../../zap/api').texto(x, l.concluido(res))); // sem comprovante pelo menos avisa
-}
-
-// kyc demorando: cobra com o nome do contato e o cadastro fica pra depois
-async function semKyc(ctx, p) {
-  const c = await pedidos.contatoDe(p);
-  await broadcast(`⚡ ${avisos.quem(c)}\nPedido #${p.id} aprovado sem KYC por ${esc(ctx.name)}. Ligue ao KYC depois.`, avisos.botaoLigar(c));
-  return pedidos.cobrar(p, 'REVISAO', ctx.name);
+// fecha sem pagar nada, entao pergunta antes
+const perguntar = (ctx, p) => ask(ctx, `☑️ Fechar o pedido #${p.id} (${esc(resumo(p).envia)})?\nSó confirme se o cliente <b>já recebeu</b> ou teve o dinheiro de volta. O bot não paga nem registra o câmbio.`, [[{ text: '☑️ Sim, já resolvi', callback_data: `zp:resok:${p.id}` }]]);
+async function fechar(ctx, p, cb) {
+  const ok = await resolver.resolver(p, ctx.name);
+  await ctx.api('deleteMessage', { chat_id: ctx.chatId, message_id: cb.message.message_id });
+  return ok ? null : ctx.sendTo(ctx.chatId, 'Este pedido já andou.');
 }
 
 const ACOES = {
+  res: { vale: resolver.pode, faz: perguntar },
+  resok: { vale: resolver.pode, faz: fechar },
   ok: { vale: (p) => p.status === 'REVISAO', faz: (ctx, p) => pedidos.cobrar(p, 'REVISAO', ctx.name) },
   okn: { vale: (p) => p.status === 'REVISAO', faz: semKyc },
   no: { vale: (p) => ['REVISAO', 'PAGAR'].includes(p.status), faz: (ctx, p) => pedidos.encerrar(p, 'CANCELADO', ctx.name) },
@@ -140,7 +125,7 @@ async function handleCallback(ctx, cb) {
       if (k && k.estado_kyc === 'BLOQUEADO') return await answer('⛔ Cliente BLOQUEADO no KYC. Não dá para seguir.');
     }
     await answer('Ok');
-    return await a.faz(ctx, p);
+    return await a.faz(ctx, p, cb);
   } catch (err) {
     console.error('⚠️ Botão do WhatsApp:', err.message);
     return ctx.sendTo(ctx.chatId, `❌ Não consegui: ${esc(String(err.message).slice(0, 200))}`);

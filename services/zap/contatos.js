@@ -21,7 +21,7 @@ async function achar({ telefone, user_id, perfil }) {
   const ou = [tel && { telefone: tel }, user_id && { user_id }].filter(Boolean);
   if (!ou.length) return null;
   let c = await Contato.findOne({ where: { [Op.or]: ou }, order: [['id', 'ASC']] });
-  const novo = !c;
+  const novo = !c || Boolean(perfil && !c.perfil && !c.kyc_id); // so a equipe tinha escrito, ou so estava na agenda
   if (!c) c = await Contato.create({ telefone: tel, user_id: user_id || null, perfil: perfil || null });
   else {
     const muda = {};

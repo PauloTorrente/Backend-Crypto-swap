@@ -60,15 +60,8 @@ function askConfirm(ctx, s) {
   d.texto = nfse.descricao({
     nome: d.nome, valorTxt: fmt.money(d.valor), bobTxt: d.bob ? `Bs ${d.bob}` : '', dataTxt: when(d.at), pixTxt: fmt.money(d.amount),
   });
-  const art = fmt.card(['=== NOTA FISCAL (NFS-e) ==='], [`R$ ${d.valor.toFixed(2).replace('.', ',')}`], [
-    ['Tomador', d.nome],
-    [d.doc.length === 11 ? 'CPF' : 'CNPJ', d.doc],
-    ['Base', nfse.base() === 'total' ? 'total do Pix' : 'lucro do cambio'],
-    ['Servico', process.env.NFSE_CODIGO_SERVICO],
-    ['Ambiente', nfse.AMBIENTE],
-  ]);
   const aviso = nfse.AMBIENTE === 'producao' ? '⚠️ <b>Produção: a nota vale de verdade.</b>' : '<i>Homologação: nota de teste, sem valor fiscal.</i>';
-  return ask(ctx, fmt.wrapPre('🧾 <b>Emitir esta nota?</b>', art, `📝 ${esc(d.texto)}\n\n${aviso}`), [
+  return ask(ctx, `🧾 <b>Emitir nota de ${esc(fmt.money(d.valor))}?</b>\n👤 ${esc(d.nome)}\n${d.doc.length === 11 ? 'CPF' : 'CNPJ'}: <code>${esc(d.doc)}</code>\nValor sobre o ${nfse.base() === 'total' ? 'total do Pix' : 'lucro do câmbio'}\n${aviso}\n${fmt.recolhido('Texto da nota', [esc(d.texto), `Serviço: ${esc(process.env.NFSE_CODIGO_SERVICO)}`])}`, [
     [btn(s, '✅ Emitir nota', 'emit')],
     cancelRow(s),
   ]);

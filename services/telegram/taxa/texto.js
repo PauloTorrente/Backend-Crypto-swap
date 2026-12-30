@@ -4,13 +4,13 @@ const { escapeHtml: esc } = require('../format');
 const n = (v, d = 4) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 const LADOS = { buy: 'quem vende USDT', sell: 'quem compra USDT' };
 
-const par = (t) => `BOB → BRL: divide por <b>${n(t.BOB_BRL)}</b>\nBRL → BOB: multiplica por <b>${n(t.BRL_BOB)}</b>`;
+const par = (t) => `Bs ➜ R$: divide por <b>${n(t.BOB_BRL)}</b>\nR$ ➜ Bs: multiplica por <b>${n(t.BRL_BOB)}</b>`;
 
 // abaixo/acima do meio do mercado o cambio da prejuizo
 function prejuizo(t, mid) {
   const ruim = [];
-  if (t.BOB_BRL < mid) ruim.push('BOB → BRL');
-  if (t.BRL_BOB > mid) ruim.push('BRL → BOB');
+  if (t.BOB_BRL < mid) ruim.push('Bs ➜ R$');
+  if (t.BRL_BOB > mid) ruim.push('R$ ➜ Bs');
   return ruim.length ? `\n⚠️ <b>Prejuízo em ${ruim.join(' e ')}</b>: o mercado sem comissão está em ${n(mid)}.` : '';
 }
 
@@ -55,10 +55,10 @@ function porFonte(a, b) {
 function porque(a, b) {
   const bloco = (m) => { const l = porFonte(a[m], b[m]); return l.length ? [`• USDT em ${m}`, ...l] : []; };
   const linhas = [...bloco('BOB'), ...bloco('BRL')];
-  return linhas.length ? `\n\n🔎 <b>Quem mexeu</b>\n${linhas.join('\n')}` : '';
+  return linhas;
 }
 
-const PERGUNTA = '❓ <b>Você quer mudar o valor do câmbio?</b>';
+const PERGUNTA = '❓ <b>Mudar o câmbio?</b>';
 const situacao = (m, uso) => `${usoTexto(uso, m)}\n\n${mercadoTexto(m)}`;
 
 // texto pronto pro cliente no whatsapp, sem falar de comissao nem de mercado

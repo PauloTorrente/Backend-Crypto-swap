@@ -6,12 +6,20 @@ const { editCard, sendOrder } = require('./send');
 
 const awaitingCode = (chatId) => pendingCode.has(String(chatId));
 
+// acabou a espera do codigo: tira o pedido do codigo e os avisos de erro
+function limpar(p, chatId, api) {
+  for (const id of p.msgs) api('deleteMessage', { chat_id: chatId, message_id: id }).catch((err) => console.error('⚠️ Telegram no código:', err.message));
+}
+
 // confere o codigo que a pessoa mandou, 3 erros cancela
 async function handleCode({ chatId, text, messageId, api, broadcast }) {
   chatId = String(chatId);
   const p = pendingCode.get(chatId);
   if (!p) return false;
-  const say = (t) => api('sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML' });
+  const say = async (t) => {
+    const res = await api('sendMessage', { chat_id: chatId, text: t, parse_mode: 'HTML' });
+    try { p.msgs.push((await res.json()).result.message_id); } catch { /* sem id, so nao apaga depois */ }
+  };
   const code = String(text || '').replace(/\s/g, '');
   if (!/^\d{6}$/.test(code)) {
     await say('🔐 Manda só os <b>6 dígitos</b> do Google Authenticator, ou /cancelar.');
@@ -30,6 +38,7 @@ async function handleCode({ chatId, text, messageId, api, broadcast }) {
     pendingCode.delete(chatId);
     await PixOrder.update({ status: 'EXPIRED' }, { where: { id: order.id, status: 'AWAITING' } });
     await editCard(api, chatId, p.cardId, fmt.pixResult(order, 'EXPIRED'));
+    limpar(p, chatId, api);
     await say('⌛ Confirmação expirada. Faça o /pix de novo.');
     return true;
   }
@@ -46,6 +55,7 @@ async function handleCode({ chatId, text, messageId, api, broadcast }) {
       { where: { id: order.id, status: 'AWAITING' } }
     );
     await editCard(api, chatId, p.cardId, fmt.pixResult(order, 'CANCELED'));
+    limpar(p, chatId, api);
     await say('⛔ Código errado 3 vezes: Pix <b>cancelado</b>.');
     await broadcast(
       `🚨 <b>Pix bloqueado: código do Google Authenticator errado ${MAX_CODE_TRIES}x</b>\n` +
@@ -55,7 +65,7 @@ async function handleCode({ chatId, text, messageId, api, broadcast }) {
     return true;
   }
   pendingCode.delete(chatId);
-  calmo(say('✅ Código confirmado.'));
+  limpar(p, chatId, api); // fica so o cartao, que ja mostra o envio
   await sendOrder({ order, chatId, cardId: p.cardId, name: p.name, api, broadcast });
   return true;
 }
@@ -66,6 +76,7 @@ async function cancelPendingCode(chatId, api) {
   const p = pendingCode.get(chatId);
   if (!p) return false;
   pendingCode.delete(chatId);
+  limpar(p, chatId, api);
   const order = await PixOrder.findByPk(p.orderId);
   const [n] = await PixOrder.update({ status: 'CANCELED' }, { where: { id: p.orderId, status: 'AWAITING' } });
   if (n && order) await editCard(api, chatId, p.cardId, fmt.pixResult(order, 'CANCELED'));

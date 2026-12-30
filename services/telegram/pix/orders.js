@@ -72,10 +72,10 @@ const expired = (order) => Date.now() - new Date(order.createdAt).getTime() > CO
 async function registerCambio(order, edit, r) {
   try {
     const client = order.client_kind === 'KYC'
-      ? `${order.client_code} · ${order.client_name}`
+      ? `${String(order.client_code).replace(/\.0+$/, '')} · ${order.client_name}` // numero e nome do kyc, ex: 3 · Samuel
       : `${order.client_kind === 'RAPIDO' ? 'Rápido' : 'P2P'} · ${order.client_name}`;
     const c = await cambios.create({
-      client,
+      client: client.replace(/\s+/g, ' ').slice(0, 120), // o registro aceita ate 120 letras
       currency_received: 'BOB',
       amount_received: Number(order.bob_amount),
       amount_delivered: Number(order.amount),

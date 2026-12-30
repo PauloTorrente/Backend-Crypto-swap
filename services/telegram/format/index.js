@@ -10,9 +10,8 @@ module.exports = {
   ...pix,
   ...misc,
   ...daily,
-  card: base.card,
-  wrapPre: base.wrapPre,
   fmtDate: base.fmtDate,
   money: base.fmtMoney,
   escapeHtml: base.escapeHtml,
+  recolhido: base.recolhido,
 };

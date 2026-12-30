@@ -51,7 +51,7 @@ const mostrarDestino = (d) => (d.chave ? `Pix ${oculto(d.chave)}` : d.texto.repl
 
 // cobra direto, sem esperar o kyc; quem ja pagou antes (credito) pula o QR
 async function definirDestino(p, escolhido) {
-  const destino = { ...escolhido, credito: undefined }; // destino salvo de pedido antigo nao traz o credito junto
+  const destino = { ...escolhido, credito: undefined, pagador: undefined }; // destino salvo de pedido antigo nao traz o credito nem quem pagou
   const cred = await credito.conferir(await contatoDe(p), p);
   if (cred && cred.cabe) {
     if (!(await mover(p, 'DESTINO', 'RECEBIDO', { destino: { ...destino, credito: true }, por: 'crédito pago antes' }))) return false;
@@ -108,8 +108,8 @@ async function cobrar(p, de, por) {
   return true;
 }
 
-async function recebido(p, por) {
-  if (!(await mover(p, 'PAGAR', 'RECEBIDO', { por: por || 'Banco Económico', pix_em: null }))) return false;
+async function recebido(p, por, pagador) {
+  if (!(await mover(p, 'PAGAR', 'RECEBIDO', { por: por || 'Banco Económico', pix_em: null, motivo: null, ...(pagador && p.destino && { destino: { ...p.destino, pagador } }) }))) return false;
   dizer(p, (c, l, r) => zap.texto(c, l.recebido(r))).catch((err) => console.error(`⚠️ Aviso do pedido ${p.id}:`, err.message)); // sem esperar, o dinheiro sai antes
   const auto = (await faixa.de(p).catch(() => 'totp')) === 'auto'; // ate 200 usdt o robo ou o pix sai sozinho
   if (auto && p.recebe === 'BRL' && p.destino && p.destino.foto) await p.update({ destino: { ...p.destino, robo_ok: 'auto' } });
@@ -134,7 +134,7 @@ async function encerrar(p, para, por) {
     if ((await cobros.cancelar(cobro)) === 'PAID') { await conferirCobro(p); return false; }
   }
   if (!(await mover(p, ['DESTINO', 'REVISAO', 'PAGAR'], para, { por }))) return false;
-  await dizer(p, (c, l) => zap.texto(c, para === 'EXPIRADO' ? l.expirado(p.id) : l.cancelado(p.id)));
+  await dizer(p, (c, l) => zap.texto(c, para === 'EXPIRADO' ? (p.cobro_id || p.pix_em ? l.expirado(p.id) : l.venceu) : l.cancelado(p.id)));
   await avisos().cartao(p);
   return true;
 }

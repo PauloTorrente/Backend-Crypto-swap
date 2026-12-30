@@ -37,8 +37,8 @@ async function api(method, params) {
   return res;
 }
 
-const sendTo = (chatId, text, replyMarkup) =>
-  api('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(replyMarkup && { reply_markup: replyMarkup }) });
+const sendTo = (chatId, text, replyMarkup, extra) =>
+  api('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true, ...(replyMarkup && { reply_markup: replyMarkup }), ...extra });
 
 async function recipients() {
   let subs = [];
@@ -59,12 +59,14 @@ async function paraTodos(oque, fn) {
   }
 }
 
-// manda pra todos, nunca da throw pra nao derrubar quem chamou
-async function broadcast(text, replyMarkup) {
+// bloqueou o bot: sai da lista
+const saiu = async (chatId, res) => { if (res.status === 403) await Subscriber.destroy({ where: { chat_id: chatId } }); };
+
+// manda pra todos, nunca da throw pra nao derrubar quem chamou; quieto = chega sem apitar
+async function broadcast(text, replyMarkup, { quieto } = {}) {
   if (!enabled()) return;
   return paraTodos('notificar', async (chatId) => {
-    const res = await sendTo(chatId, text, replyMarkup);
-    if (res.status === 403) await Subscriber.destroy({ where: { chat_id: chatId } }); // bloqueou o bot
+    await saiu(chatId, await sendTo(chatId, text, replyMarkup, quieto && { disable_notification: true }));
   });
 }
 
@@ -75,12 +77,13 @@ async function broadcastPhoto(png, caption, filename = 'comprovante.png') {
 }
 
 // manda uma imagem pra um chat so, com botoes se precisar
-async function sendPhoto(chatId, png, caption, filename, replyMarkup) {
+async function sendPhoto(chatId, png, caption, filename, replyMarkup, responde) {
   const form = new FormData();
   form.append('chat_id', chatId);
   form.append('caption', caption);
   form.append('parse_mode', 'HTML');
   if (replyMarkup) form.append('reply_markup', JSON.stringify(replyMarkup));
+  if (responde) form.append('reply_parameters', JSON.stringify({ message_id: responde, allow_sending_without_reply: true }));
   form.append('photo', new Blob([png], { type: 'image/png' }), filename);
   const res = await fetch(`${API}/sendPhoto`, { method: 'POST', body: form, signal: AbortSignal.timeout(20000) });
   if (!res.ok) console.error(`⚠️ Telegram sendPhoto ${res.status}: ${await res.text()}`);
@@ -122,4 +125,4 @@ async function downloadFile(msg) {
   return { buffer: Buffer.from(await res.arrayBuffer()), mime, filename };
 }
 
-module.exports = { Subscriber, ensureSubscribers, WEBHOOK_SECRET, enabled, api, sendTo, broadcast, broadcastPhoto, sendPhoto, sendDocument, downloadFile };
+module.exports = { Subscriber, ensureSubscribers, WEBHOOK_SECRET, enabled, api, sendTo, paraTodos, saiu, broadcast, broadcastPhoto, sendPhoto, sendDocument, downloadFile };

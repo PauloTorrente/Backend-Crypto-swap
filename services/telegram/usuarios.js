@@ -9,15 +9,14 @@ async function listUsers(reply) {
   const subs = await Subscriber.findAll({ order: [['createdAt', 'ASC']] });
   if (!subs.length) return reply('Ninguém cadastrado no bot.');
   const lines = subs.map((s, i) =>
-    `${i + 1}. <b>${fmt.escapeHtml(s.name || '(sem nome)')}</b> · <code>${fmt.escapeHtml(s.chat_id)}</code>\n` +
-    `    desde ${when(s.createdAt)} · ` +
-    (s.aprovado ? (canSend(s.chat_id) ? '✅ aprovado · 💸 pode enviar Pix' : '✅ aprovado · só notificações') : '⏳ pendente (aprovar no PC)'));
+    `${i + 1}. <b>${fmt.escapeHtml(s.name || '(sem nome)')}</b> · ${s.aprovado ? (canSend(s.chat_id) ? '💸 envia Pix' : '🔔 só avisos') : '⏳ aprovar no PC'}`);
+  const ids = subs.map((s, i) => `${i + 1}. <code>${fmt.escapeHtml(s.chat_id)}</code> · desde ${when(s.createdAt)}`);
   // sem TELEGRAM_ADMIN_IDS qualquer cadastrado pode mandar pix
   const aviso = process.env.TELEGRAM_ADMIN_IDS
     ? ''
     : '\n\n⚠️ <b>TELEGRAM_ADMIN_IDS está vazio:</b> qualquer pessoa cadastrada pode enviar Pix. Coloque no Render só os chats que podem.';
-  return reply(`👥 <b>Contas com acesso ao bot (${subs.length})</b>\n\n${lines.join('\n')}${aviso}\n\n` +
-    '<i>Aprovar ou remover só pelo PC do administrador: npm run aprovar</i>');
+  return reply(`👥 <b>Quem tem acesso (${subs.length})</b>\n${lines.join('\n')}${aviso}\n` +
+    fmt.recolhido('Números dos chats', [...ids, 'Aprovar ou remover só no PC: npm run aprovar']));
 }
 
 module.exports = { listUsers };

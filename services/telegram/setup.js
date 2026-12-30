@@ -61,7 +61,7 @@ async function setup() {
     });
     await api('setMyCommands', { commands: COMMANDS });
     console.log('🤖 Telegram: webhook registrado');
-    await broadcast(fmt.startup());
+    await broadcast(fmt.startup(), undefined, { quieto: true });
   } catch (err) {
     console.error('⚠️ Telegram: erro no setup:', err.message);
   }

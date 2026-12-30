@@ -14,7 +14,7 @@ async function kycSave(ctx, s) {
   if (!f.nome || f.nome.length < 3) return ask(ctx, '❌ Falta o nome. Manda <code>nome: Nome Completo</code>', [cancelRow(s)]);
   if (!f.tipo) return ask(ctx, '❌ Falta o tipo. Manda <code>tipo: CPF</code> (ou CI / NIE)', [cancelRow(s)]);
   s.data.saving = true;
-  await ctx.sendTo(ctx.chatId, '💾 Salvando no KYC...');
+  await ask(ctx, '💾 Salvando no KYC...');
   try {
     const nasc = isoDate(f.nascimento);
     const created = await kyc.create({
@@ -45,19 +45,9 @@ async function kycSave(ctx, s) {
       }
     }
     console.log(`🪪 KYC via bot: ${created.codigo} ${created.nome} por ${ctx.name}`);
-    const art = fmt.card(
-      ['=== CLIENTE CADASTRADO ==='],
-      [`CODIGO ${created.codigo}`],
-      [
-        ['Nome', created.nome],
-        ['Doc', `${f.tipo} ${created.numero || ''}`.trim()],
-        ['Status', created.estado_kyc],
-        ['Data', fmt.fmtDate()],
-      ]
-    );
     return ctx.sendTo(
       ctx.chatId,
-      fmt.wrapPre('🪪 <b>Salvo no KYC</b>', art, `Fotos: ${uploads.join(' · ') || '-'}\nJá aparece no /pix como recorrente.`)
+      `🪪 <b>Salvo no KYC: ${esc(String(created.codigo).replace(/\.0+$/, ''))} · ${esc(created.nome)}</b>\n${esc(`${f.tipo} ${created.numero || ''}`.trim())} · ${esc(created.estado_kyc)}\nFotos: ${uploads.join(' · ') || '-'}\n<i>Já aparece no /pix como recorrente.</i>`
     );
   } catch (err) {
     s.data.saving = false;

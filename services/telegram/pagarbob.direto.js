@@ -2,7 +2,6 @@
 const { end, btn, cancelRow, ask, esc } = require('./flow/session');
 const { codigoCerto } = require('./flow/codigo');
 const { parseAmount } = require('./pix/parse');
-const { broadcast } = require('./bot');
 const estado = require('./taxa/estado');
 const faixa = require('../zap/faixa');
 const { achar, Pedido, ensure } = require('../zap/contatos');
@@ -53,10 +52,7 @@ async function fila(ctx, s) {
     contato_id: r.c.id, recebe: 'BRL', bob, brl: 0, taxa: 0, status: 'RECEBIDO', por: ctx.name,
     destino: { foto, robo_ok: true, telegram: true, direto: { motivo: m, por: ctx.name } },
   });
-  return broadcast(`🧾 <b>Transferência direta #${p.id} na fila do robô</b>: <b>Bs ${n(bob)}</b>\n📝 ${esc(m)} · por ${esc(ctx.name)}`);
+  return require('./zap').cartao(p);
 }
 
-// linhas do cartao e do aviso final
-const resumo = (p) => `🧾 <b>Transferência direta</b> (sem câmbio)\n📤 Valor: <b>Bs ${n(p.bob)}</b>\n📝 ${esc(p.destino.direto.motivo)}\n👤 Pedido por: ${esc(p.destino.direto.por)}`;
-
-module.exports = { start, texto, motivo, resumo };
+module.exports = { start, texto, motivo };

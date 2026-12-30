@@ -54,7 +54,7 @@ async function porHora(ctx, s, text) {
   const conta = `📊 ${esc(dataTxt(t))}: USDT R$ ${p.BRL.toFixed(4)} · Bs ${p.BOB.toFixed(4)}\nLucro do câmbio: <b>${esc(fmt.money(l))}</b>\n\n`;
   if (!(l > 0)) return pedirValor(ctx, s, `${conta}⚠️ Deu prejuízo, não tem lucro pra nota. Se mesmo assim for emitir:\n`);
   d.valor = l;
-  await ctx.sendTo(ctx.chatId, conta.trim());
+  await ask(ctx, conta.trim());
   return flow().askDoc(ctx, s);
 }
 

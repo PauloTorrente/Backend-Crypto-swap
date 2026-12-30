@@ -1,16 +1,7 @@
 // mensagens dos avisos da gowd e do /saldo
-const { escapeHtml, str, fmtMoney, fmtDate, linhaLucro, docOf, bankOf, card, wrapPre } = require('./base');
+const { escapeHtml, fmtMoney, fmtDate, docOf, bankOf, clientOf } = require('./base');
 
-const STATUS_LABEL = {
-  PAID: '[ OK ] CONCLUIDO',
-  SCHEDULED: '[ .. ] AGENDADO',
-  EXPIRED: '[ -- ] EXPIRADO',
-  CANCELED: '[ XX ] CANCELADO',
-  ERROR: '[ !! ] ERRO',
-  ANALYSIS: '[ ?? ] EM ANALISE',
-  PENDING: '[ .. ] PROCESSANDO',
-  INITIAL: '[ .. ] PROCESSANDO',
-};
+const LEGENDA = { SCHEDULED: 'agendado', EXPIRED: 'expirado', CANCELED: 'cancelado', ERROR: 'DEU ERRO', ANALYSIS: 'EM ANÁLISE', PENDING: 'processando', INITIAL: 'processando' };
 
 const STATUS_EMOJI = { PAID: '✅', SCHEDULED: '🕒', EXPIRED: '⌛', CANCELED: '🚫', ERROR: '❌', ANALYSIS: '🔎', PENDING: '⏳', INITIAL: '⏳' };
 
@@ -25,84 +16,50 @@ function gowdDirection(p) {
   return null;
 }
 
-const pixKeyOf = (person) => {
-  const pix = (person && person.bank && person.bank.pix) || {};
-  return pix.key ? `${pix.type ? pix.type + ' ' : ''}${pix.key}` : null;
-};
-
-// Postbacks da GOWD (ORDER-PAYIN.* / ORDER-PAYOUT.* / LOAD / TRANSFER)
-function gowdEvent(p, lucro) {
-  const event = p.event || '';
-  const status = p.status || '';
-  const amount = p.amount || {};
-  const valor = fmtMoney(amount.value, amount.currency || 'BRL');
-  const method = str(p.paymentMethod);
+// aviso da gowd (enviado ou recebido): quem, quanto e o que precisa fazer. r = { order, lucro } quando saiu pelo bot
+function gowdEvent(p, { order, lucro } = {}) {
+  const e = escapeHtml;
+  const { status = '' } = p;
   const saida = gowdDirection(p) === 'out';
   const who = (saida ? p.receiver : p.payer) || {};
+  const valor = fmtMoney((p.amount || {}).value, (p.amount || {}).currency || 'BRL');
+  const banco = bankOf(who) === '-' ? '' : ` (${e(bankOf(who))})`;
+  const cliente = order && clientOf(order);
+  const feito = { PAID: saida ? 'Pix enviado' : 'Pix recebido' }[status] || `Pix ${saida ? 'enviado' : 'recebido'}: ${e(LEGENDA[status] || status)}`;
 
-  const header = saida
-    ? ['>>>  $ TRANSFERENCIA $  >>>', 'E N V I A D A']
-    : ['<<<  $ TRANSFERENCIA $  <<<', 'R E C E B I D A'];
-  const title = `${saida ? '💸' : '💰'} <b>${escapeHtml(method)} ${saida ? 'ENVIADO' : 'RECEBIDO'}</b> ${STATUS_EMOJI[status] || ''}`;
-
-  const list = [
-    [saida ? 'Para' : 'De', who.name],
-    ['Doc', docOf(who)],
-    ['Banco', bankOf(who)],
-  ];
-  if (pixKeyOf(who)) list.push(['Chave', pixKeyOf(who)]);
-  list.push(['Metodo', method], ['Data', fmtDate(p.paidAt || p.updatedAt)]);
-  if (saida && status === 'SCHEDULED' && p.scheduledAt) list.push(['Agenda', fmtDate(p.scheduledAt)]);
-  if (p.description) list.push(['Descr.', p.description]);
-  if (status === 'ERROR' && p.message) list.push(['Erro', p.message]);
-
-  const art = card(
-    header,
-    [`${saida ? '-' : '+'} ${valor}`, STATUS_LABEL[status] || status, ...linhaLucro(lucro)],
-    list,
-    [event || p.type].filter(Boolean)
-  );
-  const extras = [];
-  if (p.endToEndId) extras.push(`🔑 E2E: <code>${escapeHtml(p.endToEndId)}</code>`);
-  if (status === 'ANALYSIS') {
-    extras.push('⚠️ <b>Pix retido pela GOWD para análise.</b> Aprove no Internet Banking da GOWD com o código enviado por e-mail (prazo: 24h).');
-  }
-  return wrapPre(title, art, extras.join('\n'));
+  const x = [`${status === 'PAID' ? (saida ? '✅' : '💰') : STATUS_EMOJI[status] || '•'} <b>${e(cliente || who.name || 'Sem nome')}</b> · ${feito}`];
+  x.push(order && order.bob_amount ? `<b>${fmtMoney(order.bob_amount, 'BOB')}</b> ➜ <b>${valor}</b>` : `<b>${saida ? '-' : '+'} ${valor}</b>`);
+  if (Number.isFinite(lucro)) x.push(`${lucro < 0 ? '📉 Prejuízo' : '📈 Lucro'} <b>${fmtMoney(Math.abs(lucro))}</b>`);
+  if (cliente && who.name) x.push(`➡️ Para: ${e(who.name)}${banco}`);
+  else if (!cliente) x.push(`🏦 ${[bankOf(who), docOf(who)].filter((v) => v !== '-').map(e).join(' · ') || 'banco não informado'}`);
+  if (status === 'ERROR' && p.message) x.push(`⚠️ ${e(p.message)}`);
+  if (status === 'SCHEDULED' && p.scheduledAt) x.push(`🕒 Agendado para ${fmtDate(p.scheduledAt)}`);
+  if (status === 'ANALYSIS') x.push('⚠️ <b>Pix retido pela GOWD para análise.</b> Aprove no Internet Banking da GOWD com o código enviado por e-mail (prazo: 24h).');
+  const fim = [saida && (order ? `por ${e(order.requested_by)}` : 'não saiu pelo bot'), p.description && !order && e(p.description), fmtDate(p.paidAt || p.updatedAt)];
+  return [...x, `<i>${fim.filter(Boolean).join(' · ')}</i>`].join('\n');
 }
 
-// Outros eventos (KYC, ACCOUNT, ...): cartão genérico em vez de JSON cru
+// outros eventos da gowd (KYC, ACCOUNT...)
 function gowdOther(p) {
-  const name = String(p.event || p.type || 'EVENTO');
-  const list = [
-    ['Status', p.status],
-    ['Data', fmtDate(p.updatedAt || p.createdAt)],
-  ];
-  if (p.message) list.push(['Msg', p.message]);
-  if (p.id) list.push(['ID', p.id]);
-  return wrapPre(
-    `ℹ️ <b>Evento GOWD: ${escapeHtml(name)}</b>`,
-    card(['[i]  AVISO DA GOWD  [i]'], [name], list)
-  );
+  const e = escapeHtml;
+  const x = [`ℹ️ <b>GOWD: ${e(p.event || p.type || 'evento')}</b>${p.status ? ` · ${e(p.status)}` : ''}`];
+  if (p.message) x.push(e(p.message));
+  x.push(`<i>${fmtDate(p.updatedAt || p.createdAt)}${p.id ? ` · ${e(p.id)}` : ''}</i>`);
+  return x.join('\n');
 }
 
 // /saldo: { PAYMENT: {balance, provisioned} | {error}, ADMINISTRATIVE: ... }
 function balance(b) {
-  const money = (x) => (x && x.value !== undefined ? fmtMoney(x.value, x.currency || 'BRL') : 'indisponivel');
+  const money = (x) => (x && x.value !== undefined ? fmtMoney(x.value, x.currency || 'BRL') : 'indisponível');
   const pay = b.PAYMENT || {};
   const adm = b.ADMINISTRATIVE || {};
-  const list = [];
-  if (adm.error) list.push(['Admin.', 'erro ao consultar']);
+  const x = [`🏦 <b>GOWD:</b> ${pay.error ? 'erro ao consultar' : `<b>${money(pay.balance)}</b>`}`];
+  if (adm.error) x.push('Conta administrativa: erro ao consultar');
   else {
-    list.push(['Admin.', money(adm.balance)]);
-    if (adm.provisioned && Number(adm.provisioned.value)) list.push(['A comp.', money(adm.provisioned)]);
+    const comp = adm.provisioned && Number(adm.provisioned.value) ? ` (a compensar ${money(adm.provisioned)})` : '';
+    if (!adm.balance || Number(adm.balance.value) || comp) x.push(`Conta administrativa: ${money(adm.balance)}${comp}`);
   }
-  list.push(['Data', fmtDate()]);
-  const art = card(
-    ['$$$   SALDO  DA  CONTA   $$$', 'G O W D'],
-    pay.error ? ['erro ao consultar'] : [money(pay.balance), 'CONTA PAGAMENTO'],
-    list
-  );
-  return wrapPre('🏦 <b>Saldo GOWD</b>', art);
+  return x.join('\n');
 }
 
-module.exports = { STATUS_LABEL, gowdDirection, gowdEvent, gowdOther, balance };
+module.exports = { gowdDirection, gowdEvent, gowdOther, balance };

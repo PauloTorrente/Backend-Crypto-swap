@@ -2,6 +2,7 @@
 const { LIMITES } = require('../../../api/exchange/exchange.p2p');
 const { parseAmount } = require('../pix/parse');
 const { broadcast } = require('../bot');
+const painel = require('../painel');
 const { begin, end, btn, cancelRow, ask, esc } = require('../flow/session');
 const estado = require('./estado');
 const vigia = require('./vigia');
@@ -63,7 +64,8 @@ async function aplicar(bobBrl, brlBob, nome) {
   await vigia.fechar();
   const texto = `✅ <b>Câmbio atualizado</b> por ${esc(nome)}\n\n${t.par(novo)}${t.prejuizo(novo, m.mid)}\n\n` +
     `R$ 100 vira <b>Bs ${t.n(estado.converter(100, 'BRL', novo), 2)}</b>\nBs 100 vira <b>R$ ${t.n(estado.converter(100, 'BOB', novo), 2)}</b>`;
-  return broadcast(texto, { inline_keyboard: [[zap(novo)]] });
+  // legenda sem os exemplos: eles ja estao na imagem
+  return painel.todos((telas) => telas.cambio(novo), { texto, legenda: texto.split('\n\nR$ 100')[0], teclado: { inline_keyboard: [[zap(novo)]] }, nome: 'cambio.png' });
 }
 
 async function taxaText(ctx, s, text) {
@@ -73,7 +75,7 @@ async function taxaText(ctx, s, text) {
   if (s.step === 'bobbrl') {
     s.data.bobBrl = v;
     s.step = 'brlbob';
-    return ask(ctx, `Agora <b>BRL → BOB</b>: multiplica por quanto?\n<i>Sugestão: ${t.n(estado.brlBobDe(v))} (${t.n(estado.DIFERENCA(), 2)} abaixo)</i>`, [cancelRow(s)]);
+    return ask(ctx, `Agora <b>R$ ➜ Bs</b>: multiplica por quanto?\n<i>Sugestão: ${t.n(estado.brlBobDe(v))} (${t.n(estado.DIFERENCA(), 2)} abaixo)</i>`, [cancelRow(s)]);
   }
   s.data.brlBob = v;
   const novo = { BOB_BRL: s.data.bobBrl, BRL_BOB: v };
@@ -92,24 +94,27 @@ async function taxaButton(ctx, s, action) {
 async function handleCallback(ctx, cb) {
   const [, acao, a, b] = String(cb.data).split(':');
   const answer = (text) => ctx.api('answerCallbackQuery', { callback_query_id: cb.id, text });
+  const apagar = () => ctx.api('deleteMessage', { chat_id: ctx.chatId, message_id: cb.message.message_id }).catch(() => {}); // a escolha ja foi feita
   try {
     if (acao === 'ads') { await answer('Buscando os anúncios...'); return await anuncios(ctx); }
     if (!pode(ctx.chatId)) return await answer(SEM_PERMISSAO);
     if (acao === 'sim') { await answer(); return await opcoes(ctx); }
     if (acao === 'editar') {
       await answer();
+      await apagar();
       const m = await estado.mercado();
       const s = begin(ctx.chatId, 'taxa', 'bobbrl');
-      return await ask(ctx, `✏️ <b>BOB → BRL</b>: divide por quanto?\n<i>Sugestão: ${t.n(estado.sugestao(m).BOB_BRL)} (mercado: ${t.n(m.BOB_BRL)})</i>`, [cancelRow(s)]);
+      return await ask(ctx, `✏️ <b>Bs ➜ R$</b>: divide por quanto?\n<i>Sugestão: ${t.n(estado.sugestao(m).BOB_BRL)} (mercado: ${t.n(m.BOB_BRL)})</i>`, [cancelRow(s)]);
     }
     if (acao === 'nao') {
       await answer('Ok, nada mudou.');
-      await vigia.fechar();
-      return await broadcast(`⏸ <b>Câmbio mantido</b> por ${esc(ctx.name)}\n${t.par(await estado.valendo())}`);
+      const mantido = `⏸ <b>Câmbio mantido</b> por ${esc(ctx.name)}\n${t.par(await estado.valendo())}`;
+      return (await vigia.fechar(mantido)) || await broadcast(mantido); // depois de reiniciar nao tem pergunta pra trocar
     }
     if (acao !== 'usar') return await answer();
     if (vigia.mudou(Number(a), (await estado.mercado()).BOB_BRL, 0.01)) return await answer('O mercado já mudou. Use /taxa para ver o valor de agora.');
     await answer('Câmbio atualizado.');
+    await apagar();
     return await aplicar(Number(a), Number(b), ctx.name);
   } catch (err) {
     console.error('⚠️ Botão do câmbio:', err.message);

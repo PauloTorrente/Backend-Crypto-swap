@@ -5,6 +5,7 @@ const { withProfit } = require('../../api/cambios/cambios.service');
 const { PixOrder } = require('./pix');
 const fmt = require('./format');
 const { broadcast } = require('./bot');
+const painel = require('./painel');
 
 const TZ_OFFSET_MS = 4 * 3600000; // campo grande e utc-4 o ano todo
 const REPORT_TIME = process.env.DAILY_REPORT_TIME || '23:59';
@@ -45,7 +46,10 @@ async function dayTotals(at = new Date()) {
 
 async function sendDaily(at = new Date()) {
   try {
-    await broadcast(fmt.dailyReport(await dayTotals(at), true));
+    const t = await dayTotals(at);
+    const texto = fmt.dailyReport(t, true);
+    if (!t.count) await broadcast(texto);
+    else await painel.todos((telas) => telas.dia(t, true), { texto, legenda: fmt.dailyLegenda(t, true), nome: 'fechamento.png' });
     console.log('Resumo diario enviado');
   } catch (err) {
     console.error('Resumo diario falhou:', err.message);

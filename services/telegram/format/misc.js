@@ -1,107 +1,51 @@
 // login, startup, /cambio e /lucro
-const { escapeHtml, fmtDate, line, top, mid, bottom, card, wrapPre } = require('./base');
+const { escapeHtml, fmtDate, fmtMoney, recolhido } = require('./base');
+
+const br = (v, d = 2) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
 
 function loginAttempt(d) {
-  const ok = Boolean(d.success);
-  const title = ok ? '🔓 <b>Login realizado</b>' : '🚨 <b>ALERTA: tentativa de login falhou</b> 🚨';
-  const header = ok ? ['[*]  ACESSO AO SISTEMA  [*]'] : ['/!\\  ALERTA DE SEGURANCA  /!\\'];
-  const highlight = ok ? ['LOGIN AUTORIZADO', '[ OK ]'] : ['!!! LOGIN NEGADO !!!', '[ XX ]'];
-  const list = [
-    ['Usuario', d.email],
-    ['IP', d.ip],
-    ['Browser', d.user_agent],
-    ['Data', fmtDate(d.timestamp)],
-  ];
-  if (d.reason) list.push(['Motivo', d.reason]);
-  return wrapPre(title, card(header, highlight, list));
+  const e = escapeHtml;
+  const titulo = d.success ? '🔓 Login no sistema' : '🚨 <b>Tentativa de login falhou</b>';
+  return `${titulo}: <b>${e(d.email)}</b>${d.reason ? `\n⚠️ ${e(d.reason)}` : ''}\n<i>IP ${e(d.ip)} · ${fmtDate(d.timestamp)}${d.success ? '' : `\n${e(d.user_agent)}`}</i>`;
 }
 
-function accessGranted() {
-  return (
-    wrapPre('🔐 <b>Bot liberado</b>', [top(), line('ACESSO  AUTORIZADO'), line('[ OK ]'), bottom()].join('\n')) +
-    '\n🔔 Você vai receber os avisos de <b>login</b> e <b>transferências</b>.\nUse /stop para parar.'
-  );
-}
+const accessGranted = () => '🔐 <b>Bot liberado</b>\nVocê vai receber os avisos de câmbios, transferências e login. Use /stop para parar.';
 
-function startup() {
-  const art = [
-    top(),
-    line(),
-    line('____   ___  _   _'),
-    line('|  _ \\ / _ \\| \\ | |'),
-    line('| | | | | | |  \\| |'),
-    line('| |_| | |_| | |\\  |'),
-    line('|____/ \\___/|_| \\_|'),
-    line(),
-    line('J U A N   F I N A N C E'),
-    mid(),
-    line('bot de notificacoes ONLINE'),
-    line(fmtDate()),
-    bottom(),
-  ].join('\n');
-  return wrapPre('🤖 <b>Bot iniciado</b>', art);
-}
+const startup = () => `🤖 Bot reiniciado · ${fmtDate()}`;
 
 // pairs: { bob_per_brl, margin, BOB_BRL, BRL_BOB } | usdt: { BRL: {mid, sources}, BOB: {...} }
 function cambio(pairs, usdt, amount, defaultMargin) {
-  const n = (v, d = 4) => Number(v).toFixed(d);
   const custom = defaultMargin !== undefined && Math.abs(pairs.margin - defaultMargin) > 1e-9;
-  const list = [
-    ['BOB->BRL', n(pairs.BOB_BRL)],
-    ['BRL->BOB', n(pairs.BRL_BOB)],
+  const x = [
+    `💱 <b>Câmbio${custom ? ` com margem de ${br(pairs.margin, 3)}` : ''}</b>`,
+    `Bs ➜ R$: divide por <b>${br(pairs.BOB_BRL, 4)}</b>`,
+    `R$ ➜ Bs: multiplica por <b>${br(pairs.BRL_BOB, 4)}</b>`,
   ];
   if (amount > 0) {
-    const br = (v) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    list.push(['Simul.', `${br(amount)} BRL = ${br(amount * pairs.BRL_BOB)} BOB`]);
-    list.push(['Simul.', `${br(amount)} BOB = ${br(amount / pairs.BOB_BRL)} BRL`]);
+    x.push('', `Bs ${br(amount)} ➜ <b>R$ ${br(amount / pairs.BOB_BRL)}</b>`, `R$ ${br(amount)} ➜ <b>Bs ${br(amount * pairs.BRL_BOB)}</b>`);
   }
-  const footer = [];
-  for (const [cur, label] of [['BRL', 'USDT/BRL spot'], ['BOB', 'USDT/BOB p2p']]) {
-    const u = usdt[cur];
-    if (!u) continue;
-    footer.push(`${label}: ${n(u.mid)}`);
-    for (const s of u.sources || []) footer.push(`${s.exchange} ${n(s.buy)}/${n(s.sell)}`);
+  if (custom) x.push('<i>Simulação: o câmbio em uso não mudou.</i>');
+  const linhas = [`Mercado: ${br(pairs.bob_per_brl, 4)} · ${pairs.manual ? 'câmbio definido no /taxa' : `margem ${br(pairs.margin, 3)}`}`];
+  for (const cur of ['BRL', 'BOB']) {
+    if (!usdt[cur]) continue;
+    linhas.push(`USDT em ${cur}: ${br(usdt[cur].mid, 4)}`);
+    for (const s of usdt[cur].sources || []) linhas.push(`▫️ ${escapeHtml(s.exchange)}: ${br(s.buy, 4)} / ${br(s.sell, 4)}`);
   }
-  const art = card(
-    ['$$$   CAMBIO  BOB/BRL   $$$'],
-    [
-      `BOB/BRL ${n(pairs.bob_per_brl)}`,
-      pairs.manual ? 'cambio definido no /taxa' : `margem ${n(pairs.margin, 3)}` + (custom ? ` (padrao ${n(defaultMargin, 3)})` : ''),
-    ],
-    [...list, ['Data', fmtDate()]],
-    footer
-  );
-  const line =
-    `BOB/BRL ${n(pairs.bob_per_brl)} | BOB→BRL ${n(pairs.BOB_BRL)} | ` +
-    `BRL→BOB ${n(pairs.BRL_BOB)} (${pairs.manual ? 'definido no /taxa' : `margem ${n(pairs.margin, 3)}`})`;
-  const title = custom ? `💱 <b>Câmbio BOB/BRL</b> — margem ${n(pairs.margin, 3)}` : '💱 <b>Câmbio BOB/BRL</b>';
-  const note = custom ? '\n<i>Simulação com margem personalizada. A cotação do sistema continua com a margem padrão.</i>' : '';
-  return wrapPre(title, art, `<code>${escapeHtml(line)}</code>${note}`);
+  return `${x.join('\n')}\n${recolhido('De onde vem', linhas)}`;
 }
 
 // r = resultado do withProfit (cambios.service), com os preços USDT de agora
 function lucro(r) {
-  const br = (v, d = 2) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const cur = (v, c) => (c === 'BRL' ? `R$ ${br(v)}` : `Bs ${br(v)}`);
-  const ganho = r.profit_usdt >= 0;
-  const art = card(
-    ['$$$  SIMULACAO DE LUCRO  $$$'],
-    [`${ganho ? '+' : '-'} R$ ${br(Math.abs(r.profit_brl))}`, `${br(r.profit_usdt, 2)} USDT | ${br(r.margin * 100, 2)}%`],
-    [
-      ['Recebe', cur(r.amount_received, r.currency_received)],
-      ['  =USDT', br(r.received_usdt, 2)],
-      ['Entrega', cur(r.amount_delivered, r.currency_delivered)],
-      ['  =USDT', br(r.delivered_usdt, 2)],
-      ['Mercado', cur(r.market_delivery, r.currency_delivered)],
-      ['Data', fmtDate()],
-    ],
-    [
-      `USDT/BRL ${Number(r.currency_received === 'BRL' ? r.usdt_price_received : r.usdt_price_delivered).toFixed(4)}`,
-      `USDT/BOB ${Number(r.currency_received === 'BOB' ? r.usdt_price_received : r.usdt_price_delivered).toFixed(4)}`,
-    ]
-  );
-  const title = ganho ? '📈 <b>Lucro do câmbio</b>' : '📉 <b>PREJUÍZO no câmbio</b>';
-  return wrapPre(title, art, '<i>Simulação com o preço do USDT de agora. Nada foi registrado.</i>');
+  const preco = (c) => br(r.currency_received === c ? r.usdt_price_received : r.usdt_price_delivered, 4);
+  return [
+    `${r.profit_usdt >= 0 ? '📈 Lucro' : '📉 <b>PREJUÍZO</b>'} de <b>${fmtMoney(Math.abs(r.profit_brl))}</b> (${br(r.margin * 100)}%)`,
+    `<b>${fmtMoney(r.amount_received, r.currency_received)}</b> ➜ <b>${fmtMoney(r.amount_delivered, r.currency_delivered)}</b>`,
+    '<i>Simulação com o preço de agora, nada foi registrado.</i>',
+    recolhido('A conta', [
+      `Recebe ${br(r.received_usdt)} USDT, entrega ${br(r.delivered_usdt)} USDT: ${r.profit_usdt < 0 ? '-' : '+'}${br(Math.abs(r.profit_usdt))} USDT`,
+      `Pelo mercado seria ${fmtMoney(r.market_delivery, r.currency_delivered)}`, `USDT/BRL ${preco('BRL')} · USDT/BOB ${preco('BOB')}`,
+    ]),
+  ].join('\n');
 }
 
 module.exports = { loginAttempt, accessGranted, startup, cambio, lucro };

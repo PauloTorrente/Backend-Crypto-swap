@@ -5,7 +5,9 @@ const contatos = require('./contatos');
 const pedidos = require('./pedidos');
 const { guardar, atual, limpar } = require('./sessao');
 const { pedirDestino, lerDestino } = require('./destino');
+const escrito = require('./escrito');
 const mordomo = require('./mordomo');
+const pausa = require('./pausa');
 const troca = require('./trocar');
 const estado = require('../telegram/taxa/estado');
 const { cambioSeguro, brlBob } = require('./premium');
@@ -31,10 +33,13 @@ async function humano(c, motivo) {
 
 async function cotar(c, s, texto) {
   const l = t.de(c);
-  const valor = pix.parseAmount(texto.replace(/\s*(reais|real|brl|bolivianos?|bob|bs\.?)$/i, '').replace(/^(bs\.?|bob|brl)\s*/i, ''));
+  const lido = escrito.valor(texto, pix.parseAmount);
+  let { valor } = lido;
   if (!(valor > 0)) return zap.texto(c, l.valorRuim);
   const [taxas, motivo] = await cambioSeguro(c, s.recebe);
-  if (motivo) return humano(c, `quer trocar ${t.dinheiro(valor, s.recebe)}, mas ${motivo}`);
+  if (motivo) return humano(c, `quer trocar ${t.dinheiro(valor, lido.moeda || s.recebe)}, mas ${motivo}`);
+  // disse na outra moeda ("500 reales"): e o que ele quer receber, calcula quanto tem que mandar
+  if (lido.moeda && lido.moeda !== s.recebe) valor = Math.ceil((s.recebe === 'BOB' ? valor * taxas.BOB_BRL : valor / taxas.BRL_BOB) * 100 - 1e-6) / 100;
   const sai = Math.floor(estado.converter(valor, s.recebe, taxas) * 100 + 1e-6) / 100;
   if (!(sai > 0)) return zap.texto(c, l.valorRuim);
   const bob = s.recebe === 'BOB';
@@ -58,6 +63,7 @@ async function confirmar(c, s) {
   const p = await pedidos.criar(c, s.cotacao);
   const salvo = await pedidos.destinoSalvo(c, s.recebe);
   if (!salvo) return pedirDestino(c, p);
+  guardar(c, { passo: 'salvo' });
   const l = t.de(c);
   return zap.botoes(c, l.destinoSalvo(pedidos.mostrarDestino(salvo)), [
     [`mesmo:${p.id}`, l.mesmo], [`nova:${p.id}`, l.nova], [`cancelar:${p.id}`, l.cancelar],
@@ -90,39 +96,34 @@ async function botaoPedido(c, p, acao, id) {
   return salvo ? pedidos.definirDestino(p, salvo) : pedirDestino(c, p);
 }
 
-// escreveu "BRL a BOB" ou "reales a bolivianos" em vez de tocar no botao
-const BS = '(bob|bs|bolivianos?)';
-const RS = '(brl|reais|real|reales)';
-const PARA = '\\s*(a|para|pra|en|em|->|➡️|→)\\s*';
-function moedaEscrita(texto) {
-  const x = texto.toLowerCase().replace(/[.!?]+$/, '').trim();
-  const vale = (de, para) => new RegExp(`(^|\\s)${de}${PARA}${para}$`).test(x);
-  if (vale(BS, RS)) return 'BOB';
-  return vale(RS, BS) ? 'BRL' : null;
-}
-
-// m: { botao, texto, foto }
+// m: { botao, texto, foto, outro }; outro = audio, figurinha, documento...
 async function receber(c, m) {
   const texto = String(m.texto || '').trim();
   const pediuMenu = /^men[uú]$/i.test(texto);
   if (contatos.pausado(c)) {
-    if (!pediuMenu && !m.botao) return null; // alguem ta atendendo na mao
+    if (!pediuMenu && !m.botao) return pausa.perdida(c, m, texto); // alguem ta atendendo na mao
+  }
+  if (c.pausa_ate) { // acabou o tempo ou o cliente chamou o bot
     await contatos.pausar(c, 0);
+    await pausa.voltou(c);
   }
   if (!atual(c).passo && !m.foto && (await require('./quieto').calar(c, m, texto))) return null; // conversa pessoal: o bot nao se mete
+  if (m.outro) return zap.botoes(c, t.de(c).soTexto, [['humano', t.de(c).humano]]);
   kyc.wake();
-  if (m.botao === 'humano') return humano(c);
   const s = atual(c);
   const p = await pedidos.aberto(c);
+  if (!m.botao && texto) m = { ...m, botao: escrito.botao(texto, s, p) };
+  if (m.botao === 'humano') return humano(c);
+  if (!m.botao && [undefined, 'cred_pix', 'cred_fim'].includes(s.passo) && escrito.obrigado(texto)) return p ? null : zap.texto(c, t.de(c).deNada);
   const [acao, id] = String(m.botao || '').split(':');
   if (['mesmo', 'nova', 'certo', 'cancelar', 'cancelarok', 'trocar', 'trocarok'].includes(acao)) return botaoPedido(c, p, acao, id);
   if (!p || (p.destino && p.destino.credito)) { // cliente com credito pode mandar varios pix seguidos
     const r = await mordomo.receber(c, m, texto);
     if (r !== undefined) return r;
   }
-  if (p && p.status === 'DESTINO' && s.passo === 'destino' && !m.botao && !pediuMenu) return lerDestino(c, p, m, texto);
+  if (p && p.status === 'DESTINO' && ['destino', 'salvo'].includes(s.passo) && !m.botao && !pediuMenu) return lerDestino(c, p, m, texto);
   if (p) return emAndamento(c, p);
-  const moeda = acao === 'bob' || acao === 'brl' ? acao.toUpperCase() : acao === 'outro' ? s.recebe : !m.botao && moedaEscrita(texto);
+  const moeda = acao === 'bob' || acao === 'brl' ? acao.toUpperCase() : acao === 'outro' ? s.recebe : !m.botao && escrito.moeda(texto);
   if (moeda === 'BRL' && !(await brlBob(c))) return humano(c, 'quer BRL ➡️ BOB (desligado no bot, atender na mão)');
   if (moeda) {
     guardar(c, { passo: 'valor', recebe: moeda });

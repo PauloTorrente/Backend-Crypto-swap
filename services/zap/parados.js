@@ -1,7 +1,6 @@
 // cliente pagou e o pix dele nao saiu (servidor reiniciou no meio, ou ninguem viu o cartao): avisa a equipe
 const { Pedido } = require('./contatos');
-const { PixOrder } = require('../telegram/pix');
-const { broadcast } = require('../telegram/bot');
+const { PixOrder, expired, friendlyError } = require('../telegram/pix');
 const avisos = () => require('../telegram/zap'); // tarde pra nao dar require circular
 
 const MIN = 60000;
@@ -18,10 +17,19 @@ async function conferir(p, ordem) {
     await p.reload();
     return avisos().cartao(p);
   }
+  // alguem abriu o pix e nao confirmou, ou ele falhou: devolve o botao, senao o cliente ficava esquecido
+  if (ordem && (['CANCELED', 'EXPIRED', 'FAILED'].includes(ordem.status) || (ordem.status === 'AWAITING' && expired(ordem)))) {
+    const [venceu] = await PixOrder.update({ status: 'EXPIRED' }, { where: { id: ordem.id, status: 'AWAITING' } });
+    if (ordem.status === 'AWAITING' && !venceu) return null; // confirmaram agora mesmo
+    const motivo = ordem.status === 'FAILED' ? `o Pix falhou (${friendlyError({ message: ordem.error || 'sem motivo' })}). Confira o extrato antes de mandar de novo` : `Pix aberto por ${ordem.requested_by} não foi confirmado`;
+    const [n] = await Pedido.update({ pix_order_id: null, pix_em: null, motivo }, { where: { id: p.id, status: 'RECEBIDO', pix_order_id: ordem.id } });
+    if (!n) return null;
+    await p.reload();
+    return avisos().cartao(p, { alerta: 'O cliente já pagou e está esperando o Pix.' });
+  }
   if (ordem || lembrados.has(p.id) || idade(p.updatedAt) < 10 * MIN) return null;
   lembrados.add(p.id);
-  await broadcast(`⏰ <b>O cliente do pedido #${p.id} já pagou e está esperando o Pix.</b>`);
-  return avisos().cartao(p);
+  return avisos().cartao(p, { alerta: 'O cliente já pagou e está esperando o Pix.' });
 }
 
 module.exports = { conferir };

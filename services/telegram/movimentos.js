@@ -3,6 +3,7 @@ const { DataTypes } = require('sequelize');
 const sequelize = require('../../config/database');
 const fmt = require('./format');
 const { broadcast } = require('./bot');
+const { jaMostrado } = require('./repetido');
 const baneco = require('../baneco.service');
 
 const Config = require('../../api/telegram/config.model')(sequelize, DataTypes);
@@ -28,10 +29,10 @@ function aviso(m, header) {
   const valor = `${entrada ? '+' : '-'} ${fmt.money(Math.abs(Number(m.amount)), 'BOB')}`;
   const quem = m.clienteNote ? `\n👤 ${fmt.escapeHtml(m.clienteNote)}` : '';
   const desc = m.description ? `\n📝 ${fmt.escapeHtml(m.description)}` : '';
-  const saldo = header && header.balanceAvailable != null ? `\n🏦 Saldo: ${fmt.money(header.balanceAvailable, 'BOB')}` : '';
+  const saldo = header && header.balanceAvailable != null ? `Saldo ${fmt.money(header.balanceAvailable, 'BOB')} · ` : '';
   const quando = `${String(m.date).split('-').reverse().join('/')} ${m.time || ''}`.trim();
   const teste = baneco.ENV === 'prd' ? '' : '🧪 <b>Ambiente de teste</b>\n';
-  return `${teste}${titulo}\n<b>${valor}</b>${quem}${desc}${saldo}\n🕒 ${quando}`;
+  return `${teste}${titulo}: <b>${valor}</b>${quem}${desc}\n<i>${saldo}${quando}</i>`;
 }
 
 // olha os ultimos 2 dias e avisa so o que tem transactionId novo
@@ -44,7 +45,7 @@ async function conferir() {
   const max = Math.max(...comId.map((m) => Number(m.transactionId)));
   if (visto === null) return salvarVisto(max); // primeira vez: so marca o ponto de partida, sem avisar o historico
   const novos = comId.filter((m) => Number(m.transactionId) > visto).sort((a, b) => a.transactionId - b.transactionId);
-  for (const m of novos) await broadcast(aviso(m, header)).catch((e) => console.error('⚠️ Aviso de movimento:', e.message));
+  for (const m of novos) if (!(await jaMostrado(m).catch((e) => console.error('⚠️ Movimento repetido:', e.message)))) await broadcast(aviso(m, header)).catch((e) => console.error('⚠️ Aviso de movimento:', e.message));
   if (max > visto) await salvarVisto(max);
 }
 
