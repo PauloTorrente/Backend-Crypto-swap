@@ -42,6 +42,8 @@ async function responder(ctx, s, msg, text) {
     if (text) await require('../../zap/credito').codigo(ctx, s, text);
   } else if (s.kind === 'zap' && text) {
     await zap().zapText(ctx, s, text);
+  } else if (hasFile && s.kind === 'pix') {
+    await require('./pix.qr').foto(ctx, s, msg);
   } else if (text) {
     await pixText(ctx, s, text);
   }

@@ -26,13 +26,18 @@ function reduzir({ data, width, height }) {
   return { data: out, width: w, height: h };
 }
 
-function textoDaFoto(buf) {
+function lerFoto(buf) {
   let img = pixels(buf);
   for (let i = 0; i < 3 && img.width > 200; i++, img = reduzir(img)) {
     const r = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' });
     if (r && r.data) return r.data;
   }
   return null;
+}
+
+// texto do qr da foto, ou null se nao deu pra ler
+function textoDaFoto(buf) {
+  try { return lerFoto(buf); } catch { return null; }
 }
 
 // { chave, tipo, nome } ou { erro } ; so serve qr com chave (o dinamico so tem link do banco que cobra)
@@ -47,10 +52,9 @@ function doCodigo(texto) {
 }
 
 function daFoto(buf) {
-  let texto;
-  try { texto = textoDaFoto(buf); } catch { return { erro: 'ilegivel' }; }
+  const texto = textoDaFoto(buf);
   if (!texto) return { erro: 'ilegivel' };
   return doCodigo(texto) || { erro: 'naopix' };
 }
 
-module.exports = { daFoto, doCodigo };
+module.exports = { textoDaFoto, daFoto, doCodigo };

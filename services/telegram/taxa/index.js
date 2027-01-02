@@ -1,6 +1,6 @@
 // /taxa, /anuncios, botoes tx: e a conversa pra escrever o cambio
 const { LIMITES } = require('../../../api/exchange/exchange.p2p');
-const { parseAmount } = require('../pix/parse');
+const { parseAmount, lerTaxa } = require('../pix/parse');
 const { broadcast } = require('../bot');
 const painel = require('../painel');
 const { begin, end, btn, cancelRow, ask, esc } = require('../flow/session');
@@ -12,9 +12,6 @@ const { relatorio } = require('./anuncios');
 const pode = (chatId) => require('../pix/orders').canSend(chatId); // aqui dentro pra nao dar require circular
 const SEM_PERMISSAO = '⛔ Sem permissão para mudar o câmbio.';
 const LONGE = 0.15; // mais que 15% fora do mercado e erro de digitacao
-
-// "2,0772" ou "2.0772" (o parseAmount arredonda em 2 casas)
-const lerTaxa = (x) => (/^\d{1,3}([.,]\d{1,6})?$/.test(x.trim()) ? Number(x.trim().replace(',', '.')) : NaN);
 
 const zap = (x) => ({ text: '📲 Mandar no WhatsApp', url: `https://wa.me/?text=${encodeURIComponent(t.cliente(x))}` });
 const enviar = (ctx, text, teclado) => ctx.api('sendMessage', { chat_id: ctx.chatId, text, parse_mode: 'HTML', reply_markup: { inline_keyboard: teclado } });

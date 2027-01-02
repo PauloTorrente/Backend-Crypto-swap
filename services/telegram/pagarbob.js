@@ -2,7 +2,7 @@
 const { begin, end, btn, cancelRow, ask, esc, nomeValido } = require('./flow/session');
 const { codigoCerto } = require('./flow/codigo');
 const direto = require('./pagarbob.direto');
-const { parseAmount } = require('./pix/parse');
+const cambio = require('./flow/cambio');
 const estado = require('./taxa/estado');
 const semaforo = require('./taxa/semaforo');
 const premium = require('../zap/premium');
@@ -31,14 +31,19 @@ async function foto(ctx, s, msg) {
   return ask(ctx, '👤 <b>De quem é?</b> Se não é câmbio (dívida, compra), use a transferência direta.', [...s.data.vips.map((v, i) => [btn(s, `⭐ ${v.nome}`.slice(0, 40), 'cli', i)]), [btn(s, '💱 Câmbio avulso', 'cli', 'a')], [btn(s, '🧾 Transferência direta (sem câmbio)', 'cli', 'd')], cancelRow(s)]);
 }
 
-function pedirBob(ctx, s) {
-  s.step = 'bob';
-  return ask(ctx, '💱 Quantos <b>bolivianos</b> o robô vai mandar? Ex.: <code>1000</code>', [cancelRow(s)]);
+function pedirReais(ctx, s) {
+  s.step = 'brl';
+  return ask(ctx, '💵 Quantos <b>reais</b> o cliente mandou? Ex.: <code>500</code>', [cancelRow(s)]);
 }
 
-const lerValor = (t) => parseAmount(String(t).trim().replace(/^(r\$|bs|bob|brl)\.?\s*/i, '').replace(/\s*(bs|bob|brl|reais|bolivianos)\.?$/i, ''));
+// fecha com os bolivianos que faltavam
+function comBob(ctx, s, v) {
+  if (!v) return null;
+  s.data.bob = v;
+  return conferir(ctx, s);
+}
 
-// o negocio ja foi fechado com o cliente: pergunta os dois valores, igual ao /pix
+// pergunta os reais que entraram e depois o cambio, igual ao /pix
 async function valor(ctx, s, text) {
   if (['dvalor', 'dmotivo', 'dtotp'].includes(s.step)) return direto.texto(ctx, s, text);
   if (s.step === 'totp') return codigo(ctx, s, text);
@@ -46,18 +51,14 @@ async function valor(ctx, s, text) {
     const nome = text.replace(/\s+/g, ' ').trim().slice(0, 80);
     if (!nomeValido(nome)) return ask(ctx, '❌ Manda o <b>nome e sobrenome</b> do cliente (sai no comprovante):', [cancelRow(s)]);
     s.data.nome = nome;
-    return pedirBob(ctx, s);
+    return pedirReais(ctx, s);
   }
-  if (s.step !== 'bob' && s.step !== 'brl') return ask(ctx, 'Use os botões, ou /cancelar.');
-  const v = lerValor(text);
-  if (!(v > 0)) return ask(ctx, `❌ Não entendi. ${s.step === 'bob' ? 'Quantos <b>bolivianos</b> o robô vai mandar' : 'Quantos <b>reais</b> o cliente mandou'}? Ex.: <code>1.250,50</code>`, [cancelRow(s)]);
-  if (s.step === 'bob') {
-    s.data.bob = v;
-    s.step = 'brl';
-    return ask(ctx, '💵 E quantos <b>reais</b> o cliente mandou?', [cancelRow(s)]);
-  }
+  if (cambio.PASSOS.includes(s.step)) return comBob(ctx, s, await cambio.texto(ctx, s, text));
+  if (s.step !== 'brl') return ask(ctx, 'Use os botões, ou /cancelar.');
+  const v = cambio.lerValor(text);
+  if (!(v > 0)) return ask(ctx, '❌ Não entendi. Quantos <b>reais</b> o cliente mandou? Ex.: <code>1.250,50</code>', [cancelRow(s)]);
   s.data.brl = v;
-  return conferir(ctx, s);
+  return cambio.abrir(ctx, s, { recebe: 'BRL', tem: 'BRL', valor: v, tel: s.data.vip && s.data.vip.tel });
 }
 
 // mostra o cambio e o lucro; lucro ruim nao trava, so avisa e pede o codigo
@@ -105,12 +106,12 @@ async function botao(ctx, s, action, arg) {
   if (action === 'cli' && s.step === 'cli') {
     if (arg === 'd') return direto.start(ctx, s);
     s.data.vip = arg === 'a' ? null : s.data.vips[Number(arg)];
-    if (s.data.vip) return pedirBob(ctx, s);
+    if (s.data.vip) return pedirReais(ctx, s);
     s.step = 'nome';
     return ask(ctx, '👤 Manda o <b>nome completo</b> do cliente (sai no comprovante):', [cancelRow(s)]);
   }
   if (action === 'ok' && s.step === 'ok') return fila(ctx, s);
-  return null;
+  return comBob(ctx, s, await cambio.botao(ctx, s, action));
 }
 
 module.exports = { start, foto, valor, botao };

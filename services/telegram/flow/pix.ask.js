@@ -1,4 +1,4 @@
-// perguntas do /pix: cliente, chave, valor e bob
+// perguntas do /pix: cliente, chave, bob que entrou e cambio
 const fmt = require('../format');
 const pix = require('../pix');
 const kyc = require('../kyc.client');
@@ -6,6 +6,7 @@ const gowd = require('../../gowd.service');
 const { begin, end, btn, cancelRow, ask, esc } = require('./session');
 const { KEY_LABEL, clientLabel, keyCheck, showCode } = require('./pix.check');
 const { pixConfirm } = require('./pix.confirm');
+const cambio = require('./cambio');
 
 const MAX_RESULTS = 8;
 
@@ -46,18 +47,24 @@ async function pixSearch(ctx, s, term) {
   ]);
 }
 
+// avisos do kyc sobre o cliente
+function avisos(c) {
+  const notes = [];
+  if (c.estado_kyc === 'PENDENTE') notes.push('⏳ KYC deste cliente ainda <b>pendente</b>.');
+  if (c.alerta) notes.push('⚠️ Cliente com <b>alerta em lista restritiva</b> no KYC.');
+  return notes;
+}
+
 async function pixAskKey(ctx, s) {
   s.step = 'key';
   const c = s.data.client;
   const keys = c.kind === 'RAPIDO' ? [] : await pix.keyHistory(c.kind === 'KYC' ? { client_code: c.codigo } : { client_name: c.nome });
   s.data.keys = keys.slice(0, 5);
-  const notes = [];
-  if (c.estado_kyc === 'PENDENTE') notes.push('⏳ KYC deste cliente ainda <b>pendente</b>.');
-  if (c.alerta) notes.push('⚠️ Cliente com <b>alerta em lista restritiva</b> no KYC.');
+  const notes = avisos(c);
   const text =
     `👤 <b>${esc(clientLabel(c))}</b>\n` +
     (notes.length ? notes.join('\n') + '\n' : '') +
-    '\n🔑 Manda a <b>chave Pix</b> (ou o Pix copia e cola)' +
+    '\n🔑 Manda a <b>chave Pix</b> (ou o copia e cola, ou a foto do QR)' +
     (s.data.keys.length ? ', ou escolhe uma já usada:' : ':');
   return ask(ctx, text, [
     ...s.data.keys.map((k, i) => [btn(s, `${KEY_LABEL[k.type] || k.type}: ${k.key} (${k.count}x)`.slice(0, 60), 'key', i)]),
@@ -70,11 +77,11 @@ async function pixSetKey(ctx, s, fields) {
   s.data.check = keyCheck(s);
   if (fields.amount) {
     await ask(ctx, `${s.data.check}\n💰 Valor do código: <b>${esc(fmt.money(fields.amount))}</b>`);
-    return pixAskBob(ctx, s);
+    return pixFixo(ctx, s);
   }
-  s.step = 'amount';
   const lida = fields.key_type === 'QRCODE' ? '' : `🔑 ${KEY_LABEL[fields.key_type] || fields.key_type}: <code>${esc(fields.pix_key)}</code>\n`; // mostra o que leu do texto
-  return ask(ctx, `${lida}${s.data.check}\n\n💰 Quanto em <b>reais</b> vai o Pix?`, [cancelRow(s)]);
+  const antes = `${lida}${s.data.check}\n\n`;
+  return s.data.client.kind === 'DIRETO' ? pedirReais(ctx, s, antes) : pedirBob(ctx, s, antes);
 }
 
 async function checkLimits(ctx, amount) {
@@ -93,23 +100,39 @@ async function checkLimits(ctx, amount) {
   return true;
 }
 
-async function pixAskBob(ctx, s) {
-  if (!(await checkLimits(ctx, s.data.fields.amount))) {
-    if (s.data.fields.fixo) {
-      end(ctx.chatId); // valor ja vem no codigo, nao da pra trocar
-      return;
-    }
-    s.step = 'amount';
-    return;
-  }
-  // transferencia direta nao tem cambio, vai direto pro confirmar
-  if (s.data.client.kind === 'DIRETO') {
-    s.data.bob = null;
-    return pixConfirm(ctx, s);
-  }
-  s.step = 'bob';
-  const semCambio = s.data.client.kind === 'RAPIDO' ? [] : [[btn(s, '➖ Sem câmbio (só o Pix)', 'nobob')]];
-  return ask(ctx, '💱 E quantos <b>BOB</b> o cliente vai mandar?', [...semCambio, cancelRow(s)]);
+const semCambio = (s) => (s.data.client.kind === 'RAPIDO' ? [] : [[btn(s, '➖ Sem câmbio (só o Pix)', 'nobob')]]);
+
+function pedirReais(ctx, s, antes = '') {
+  s.step = 'amount';
+  return ask(ctx, `${antes}💰 Quanto em <b>reais</b> vai o Pix?`, [cancelRow(s)]);
 }
 
-module.exports = { startPix, pixSearch, pixAskKey, pixSetKey, pixAskBob, checkLimits };
+function pedirBob(ctx, s, antes = '') {
+  s.step = 'bob';
+  return ask(ctx, `${antes}💱 Quantos <b>bolivianos</b> o cliente mandou?`, [...semCambio(s), cancelRow(s)]);
+}
+
+// ja sabe um lado, falta o cambio: bob digitado, ou os reais que vieram no codigo
+function pixCambio(ctx, s, tem, valor) {
+  const c = s.data.client;
+  return cambio.abrir(ctx, s, { recebe: 'BOB', tem, valor, tel: c.telefone, extra: tem === 'BRL' ? semCambio(s) : [] });
+}
+
+// codigo com valor: os reais nao mudam, entao calcula os bolivianos
+async function pixFixo(ctx, s) {
+  if (!(await checkLimits(ctx, s.data.fields.amount))) {
+    end(ctx.chatId); // valor ja vem no codigo, nao da pra trocar
+    return null;
+  }
+  return s.data.client.kind === 'DIRETO' ? pixFechar(ctx, s, null) : pixCambio(ctx, s, 'BRL', s.data.fields.amount);
+}
+
+// tem os dois lados (bob null = sem cambio): confere o limite e mostra o cartao
+async function pixFechar(ctx, s, bob) {
+  s.data.bob = bob;
+  if (await checkLimits(ctx, s.data.fields.amount)) return pixConfirm(ctx, s);
+  if (s.data.fields.fixo) return end(ctx.chatId);
+  return bob ? pedirBob(ctx, s) : pedirReais(ctx, s);
+}
+
+module.exports = { startPix, pixSearch, pixAskKey, pixSetKey, avisos, pixCambio, pixFechar, pedirReais, checkLimits };

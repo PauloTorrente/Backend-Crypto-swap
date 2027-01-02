@@ -66,7 +66,7 @@ async function consultar(url) {
   if (!u) return {};
   try { return ler(await rede.buscar(u)); } catch (err) {
     console.warn(`⚠️ Pix dinâmico (${u.hostname}):`, err.message);
-    return {};
+    return err.message === 'HTTP 410' ? { erro: 'Essa cobrança não vale mais (venceu ou foi encerrada). Peça um código novo.' } : {};
   }
 }
 

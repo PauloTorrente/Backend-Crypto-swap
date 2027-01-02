@@ -12,6 +12,9 @@ function parseAmount(raw) {
   return Number.isFinite(v) ? Math.round(v * 100) / 100 : NaN;
 }
 
+// cambio tem ate 6 casas: "2,0772" ou "2.0772" (o parseAmount arredonda em 2)
+const lerTaxa = (x) => (/^\d{1,3}([.,]\d{1,6})?$/.test(x.trim()) ? Number(x.trim().replace(',', '.')) : NaN);
+
 function validCpf(d) {
   if (!/^\d{11}$/.test(d) || /^(\d)\1{10}$/.test(d)) return false;
   for (const len of [9, 10]) {
@@ -56,4 +59,4 @@ function parseCopiaECola(code) {
   };
 }
 
-module.exports = { parseAmount, validCpf, parseKey, parseCopiaECola };
+module.exports = { parseAmount, lerTaxa, validCpf, parseKey, parseCopiaECola };
